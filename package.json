@@ -1,0 +1,13 @@
+{
+  "name": "dental-zapier-booking-agent",
+  "version": "1.0.0",
+  "description": "Dental clinic AI appointment booking agent wired to Zapier Catch Hooks",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "private": true
+}

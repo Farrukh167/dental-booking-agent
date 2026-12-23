@@ -1,0 +1,8 @@
+.env
+node_modules/
+data/
+bookings.json
+webhook-logs.json
+clinic-config.json
+*.tmp
+.DS_Store

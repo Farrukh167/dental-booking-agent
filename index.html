@@ -1,0 +1,1384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Dental Clinic AI Appointment Booking Agent with emergency triage, multi-dentist scheduling, patient intake, and Zapier Catch Hook automation." />
+  <title>BrightSmile Dental Clinic — Book an Appointment</title>
+  <style>
+    :root {
+      --bg: #f6f8f7;
+      --surface: #ffffff;
+      --surface-alt: #f0f4f3;
+      --border: #dce4e1;
+      --text: #13201d;
+      --muted: #566863;
+      --primary: #0f766e;
+      --primary-fg: #ffffff;
+      --accent: #0d9488;
+      --success: #15803d;
+      --warning: #b45309;
+      --error: #dc2626;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 32, 28, .06);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e1413;
+        --surface: #151d1b;
+        --surface-alt: #1c2624;
+        --border: #2a3835;
+        --text: #eef4f2;
+        --muted: #98aba6;
+        --primary: #14b8a6;
+        --primary-fg: #07221f;
+        --accent: #2dd4bf;
+        --success: #4ade80;
+        --warning: #fbbf24;
+        --error: #f87171;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--text);
+      font-size: 14px; line-height: 1.5; min-height: 100vh; display: flex; flex-direction: column;
+    }
+    button, input, select { font: inherit; color: inherit; }
+    code, pre { font-family: var(--font-mono); }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+
+    header { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20; }
+    .header-inner {
+      max-width: 1240px; margin: 0 auto; padding: 0 20px; height: 58px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-icon {
+      width: 34px; height: 34px; border-radius: 9px; background: var(--primary); color: var(--primary-fg);
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .brand h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+    .brand p { margin: 0; font-size: 12px; color: var(--muted); }
+    .header-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 500;
+      border: 1px solid var(--border); background: var(--surface); cursor: pointer;
+      transition: background .15s, opacity .15s;
+    }
+    .btn:hover { background: var(--surface-alt); }
+    .btn-primary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+    .btn-primary:hover { opacity: .92; background: var(--primary); }
+    .btn-danger { color: var(--error); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+    .mobile-nav { display: none; border-top: 1px solid var(--border); padding: 6px 12px; gap: 6px; overflow-x: auto; white-space: nowrap; }
+    .mobile-nav .btn.active { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+
+    main {
+      flex: 1; max-width: 1240px; width: 100%; margin: 0 auto; padding: 20px;
+      display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; align-items: start;
+    }
+    .panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: var(--shadow); display: flex; flex-direction: column;
+      height: calc(100vh - 98px); min-height: 560px; overflow: hidden;
+    }
+    .panel-head {
+      padding: 12px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .panel-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+    .panel-head p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+
+    .messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .msg { display: flex; flex-direction: column; max-width: 92%; animation: fadeIn .15s ease-out; }
+    .msg.user { align-self: flex-end; align-items: flex-end; }
+    .msg.agent { align-self: flex-start; align-items: flex-start; }
+    .bubble { padding: 10px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.5; }
+    .msg.user .bubble { background: var(--primary); color: var(--primary-fg); border-bottom-right-radius: 4px; }
+    .msg.agent .bubble { background: var(--surface-alt); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+    .tools-row, .chips-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tools-row { margin-bottom: 6px; }
+    .chips-row { margin-top: 8px; }
+    .tool-pill {
+      font-family: var(--font-mono); font-size: 11px; color: var(--muted);
+      background: var(--surface-alt); border: 1px solid var(--border); padding: 2px 8px; border-radius: 6px;
+    }
+    .chip { font-size: 12px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; }
+    .chip:hover { background: var(--surface-alt); }
+    .chip.primary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+    .starters { padding: 0 16px 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+    .chat-form { padding: 12px; border-top: 1px solid var(--border); background: var(--surface-alt); display: flex; gap: 8px; }
+    .input { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); font-size: 12.5px; }
+    .input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+    .tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 12px; gap: 4px; }
+    .tab-btn {
+      padding: 11px 12px; font-size: 12px; font-weight: 500; color: var(--muted);
+      background: none; border: none; border-bottom: 2px solid transparent; cursor: pointer;
+    }
+    .tab-btn.active { color: var(--text); border-bottom-color: var(--primary); }
+    .tab-body { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .section-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0; }
+    .date-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+    .date-btn {
+      display: flex; flex-direction: column; align-items: center; padding: 8px 4px;
+      border-radius: 8px; border: 1px solid var(--border); background: var(--surface-alt); cursor: pointer; font-size: 12px;
+    }
+    .date-btn.selected { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); font-weight: 600; }
+    .date-btn:disabled { opacity: .4; cursor: not-allowed; }
+    .slots-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .slot-btn {
+      padding: 8px 6px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface-alt); font-size: 12px; font-weight: 500; cursor: pointer;
+    }
+    .slot-btn:hover:not(:disabled) { border-color: var(--primary); }
+    .slot-btn.picked { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+    .slot-btn:disabled { opacity: .45; text-decoration: line-through; cursor: not-allowed; }
+
+    .card { padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-alt); display: flex; flex-direction: column; gap: 8px; }
+    .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label.field-label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .safety-box { margin-bottom: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--error); color: var(--error); font-size: 12px; }
+    .badge-emerg { padding: 1px 6px; border-radius: 5px; font-size: 11px; font-weight: 600; color: var(--error); border: 1px solid var(--error); }
+    pre.json-box { margin: 8px 0 0; padding: 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); overflow-x: auto; font-size: 11.5px; line-height: 1.45; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 50; display: grid; place-items: center; padding: 16px; }
+    .modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); max-width: 440px; width: 100%; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    @media (max-width: 960px) {
+      .mobile-nav { display: flex; }
+      main { grid-template-columns: 1fr; padding: 12px; }
+      .panel { height: calc(100vh - 134px); }
+      .tabs { display: none; }
+      .slots-grid { grid-template-columns: repeat(3, 1fr); }
+      .field-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 4c-2.2 0-4 1.8-4 4.2 0 2.5 1 4.6 1.8 6.8.7 2 1.2 4.5 2.4 4.8 1 .3 1.5-1.2 2-2.7.5-1.4 1.2-2.1 2.8-2.1s2.3.7 2.8 2.1c.5 1.5 1 3 2 2.7 1.2-.3 1.7-2.8 2.4-4.8.8-2.2 1.8-4.3 1.8-6.8C21 5.8 19.2 4 17 4c-1.8 0-3 .9-5 .9S8.8 4 7 4z"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 id="headerClinicName">BrightSmile Dental Clinic</h1>
+          <p id="headerSubtitle">Mon–Sat 9:00 AM–6:00 PM</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="emergencyQuickBtn" type="button" class="btn btn-danger">
+          <span class="dot" style="background:var(--error);"></span> Emergency
+        </button>
+        <button id="zapierStatusBtn" type="button" class="btn admin-only hidden">
+          <span id="zapierStatusDot" class="dot" style="background:var(--warning);"></span>
+          <span id="zapierStatusText">Zapier</span>
+        </button>
+        <button id="openSettingsBtn" type="button" class="btn admin-only hidden">Clinic</button>
+        <button id="staffAuthBtn" type="button" class="btn">Staff</button>
+      </div>
+    </div>
+    <nav class="mobile-nav" aria-label="Views">
+      <button data-mobile-view="chat" class="btn active">Receptionist Chat</button>
+      <button data-mobile-view="calendar" class="btn">Calendar & Dentists</button>
+      <button data-mobile-view="bookings" class="btn"><span class="bookings-tab-label">My Visits</span> (<span class="booking-count-badge">0</span>)</button>
+      <button data-mobile-view="zapier" class="btn admin-only hidden">Zapier</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Chat Agent -->
+    <section id="chatPane" class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>AI Dental Receptionist</h2>
+          <p>Checkups, cleanings, emergency toothaches, reschedules & cancellations</p>
+        </div>
+        <button id="resetChatBtn" type="button" class="btn">New chat</button>
+      </div>
+      <div id="chatMessages" class="messages"></div>
+      <div id="starterPrompts" class="starters">
+        <button type="button" class="chip starter-chip">Book a cleaning & checkup tomorrow at 11am</button>
+        <button type="button" class="chip starter-chip" style="color:var(--error);">I have a severe toothache today</button>
+        <button type="button" class="chip starter-chip">Teeth whitening availability</button>
+        <button type="button" class="chip starter-chip">What services and fees do you offer?</button>
+      </div>
+      <form id="chatForm" class="chat-form">
+        <input id="chatInput" class="input" type="text" autocomplete="off" placeholder="e.g., Book a checkup tomorrow at 2pm, or describe a toothache..." />
+        <button type="submit" class="btn btn-primary">Send</button>
+      </form>
+    </section>
+
+    <!-- Right Panel -->
+    <section id="sidePane" class="panel">
+      <div class="tabs" role="tablist">
+        <button data-tab="calendar" class="tab-btn active" role="tab" aria-selected="true">Calendar & Dentists</button>
+        <button data-tab="bookings" class="tab-btn" role="tab" aria-selected="false"><span class="bookings-tab-label">My Visits</span> (<span class="booking-count-badge">0</span>)</button>
+        <button data-tab="zapier" class="tab-btn admin-only hidden" role="tab" aria-selected="false">Zapier & Log</button>
+      </div>
+
+      <!-- Calendar Tab -->
+      <div id="tab-calendar" class="tab-body">
+        <div class="field-grid">
+          <div>
+            <label class="field-label" for="serviceSelect">Treatment / Visit Type</label>
+            <select id="serviceSelect" class="input"></select>
+          </div>
+          <div>
+            <label class="field-label" for="dentistSelect">Dentist</label>
+            <select id="dentistSelect" class="input"></select>
+          </div>
+        </div>
+
+        <div id="serviceInfoBar" class="card row-between" style="flex-direction:row;font-size:12px;"></div>
+
+        <div>
+          <div class="row-between" style="margin-bottom:8px;">
+            <h3 class="section-label">Select Date</h3>
+            <input id="customDateInput" type="date" class="input" style="width:auto;padding:4px 8px;font-size:12px;" />
+          </div>
+          <div id="dateStrip" class="date-grid"></div>
+        </div>
+
+        <div>
+          <div class="row-between" style="margin-bottom:8px;">
+            <h3 id="slotsHeading" class="section-label">Available Times</h3>
+            <span id="slotsCount" class="tabular" style="font-size:12px;color:var(--muted);"></span>
+          </div>
+          <div id="timeSlotsGrid" class="slots-grid"></div>
+        </div>
+
+        <!-- Dental Patient Intake Form -->
+        <div id="quickBookPanel" class="card hidden">
+          <div class="row-between">
+            <strong style="font-size:12px;">Book: <span id="quickBookSummary" style="color:var(--accent);font-family:var(--font-mono);"></span></strong>
+            <button id="closeQuickBookBtn" type="button" class="btn" style="padding:3px 8px;">Cancel</button>
+          </div>
+          <form id="quickBookForm" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="field-grid">
+              <div>
+                <label class="field-label" for="qbPatientType">Patient Status *</label>
+                <select id="qbPatientType" class="input">
+                  <option value="new">New Patient</option>
+                  <option value="returning">Returning Patient</option>
+                </select>
+              </div>
+              <div>
+                <label class="field-label" for="qbUrgency">Urgency</label>
+                <select id="qbUrgency" class="input">
+                  <option value="routine">Routine</option>
+                  <option value="urgent">Urgent (Discomfort)</option>
+                  <option value="emergency">Emergency (Severe Pain/Swelling)</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-grid">
+              <div>
+                <label class="field-label" for="qbName">Patient Full Name *</label>
+                <input id="qbName" class="input" type="text" required placeholder="Ayesha Siddiqui" />
+              </div>
+              <div>
+                <label class="field-label" for="qbPhone">Phone / WhatsApp *</label>
+                <input id="qbPhone" class="input" type="tel" required placeholder="+92 300 1234567" />
+              </div>
+            </div>
+            <div class="field-grid">
+              <div>
+                <label class="field-label" for="qbEmail">Email *</label>
+                <input id="qbEmail" class="input" type="email" required placeholder="ayesha@example.com" />
+              </div>
+              <div>
+                <label class="field-label" for="qbReminder">24h Reminder Via</label>
+                <select id="qbReminder" class="input">
+                  <option value="whatsapp">WhatsApp</option>
+                  <option value="sms">SMS</option>
+                  <option value="email">Email only</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-grid">
+              <div>
+                <label class="field-label" for="qbInsurance">Payment / Insurance</label>
+                <input id="qbInsurance" class="input" type="text" placeholder="Self-Pay / Jubilee Health" />
+              </div>
+              <div>
+                <label class="field-label" for="qbInsuranceId">Policy / Member ID</label>
+                <input id="qbInsuranceId" class="input" type="text" placeholder="Optional" />
+              </div>
+            </div>
+            <div>
+              <label class="field-label" for="qbReason">Symptoms or Reason for Visit</label>
+              <input id="qbReason" class="input" type="text" placeholder="e.g., Molar sensitivity to cold, routine scaling" />
+            </div>
+            <div>
+              <label class="field-label" for="qbAllergies">Allergies / Medical Alerts (opt.)</label>
+              <input id="qbAllergies" class="input" type="text" placeholder="e.g., Penicillin allergy, latex sensitivity, dental anxiety" />
+            </div>
+            <button type="submit" class="btn btn-primary" style="padding:9px;">Confirm Dental Appointment</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Bookings Tab -->
+      <div id="tab-bookings" class="tab-body hidden">
+        <div class="row-between">
+          <h3 id="bookingsSectionHeading" class="section-label">Your Scheduled Visits</h3>
+          <div style="display:flex;gap:6px;">
+            <select id="bookingDentistFilter" class="input admin-only hidden" style="width:auto;padding:4px 8px;font-size:12px;">
+              <option value="all">All dentists</option>
+            </select>
+            <select id="bookingFilter" class="input" style="width:auto;padding:4px 8px;font-size:12px;">
+              <option value="active">Active</option>
+              <option value="emergency">Urgent/Emergency</option>
+              <option value="all">All</option>
+            </select>
+          </div>
+        </div>
+        <div id="bookingsList" style="display:flex;flex-direction:column;gap:10px;"></div>
+      </div>
+
+      <!-- Zapier Tab (Staff Admin Only) -->
+      <div id="tab-zapier" class="tab-body hidden">
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <label for="zapierWebhookUrl" style="font-size:12px;font-weight:600;">Zapier Catch Hook URL (Staff Only)</label>
+          <p id="serverRelayNote" style="margin:0;font-size:12px;color:var(--muted);">
+            Set <code>ZAPIER_WEBHOOK_URL</code> in Render/Railway environment variables, or save it below.
+          </p>
+          <div style="display:flex;gap:8px;">
+            <input id="zapierWebhookUrl" class="input" type="url" style="font-family:var(--font-mono);font-size:12px;" placeholder="https://hooks.zapier.com/hooks/catch/123456/abcdef/" />
+            <button id="saveWebhookBtn" type="button" class="btn btn-primary" style="flex-shrink:0;">Save</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <button id="testWebhookBtn" type="button" class="btn">Send Dental Test Payload</button>
+            <button id="copySampleJsonBtn" type="button" class="btn">Copy JSON Schema</button>
+            <span id="webhookFeedback" style="font-size:12px;color:var(--muted);"></span>
+          </div>
+        </div>
+
+        <div class="card" style="font-size:12px;color:var(--muted);">
+          <strong style="color:var(--text);">Recommended Dental Zap Steps</strong>
+          <div>1. <strong>Google Calendar:</strong> Summary → <code>calendar_summary</code>, Start/End → <code>start_iso</code> / <code>end_iso</code>, Attendees → <code>patient_email</code>, Description → <code>calendar_description</code>.</div>
+          <div>2. <strong>WhatsApp / SMS:</strong> To → <code>patient_phone</code>, Text → <code>sms_confirmation_text</code>.</div>
+          <div>3. <strong>24h Reminder:</strong> Delay Until <code>reminder_24h_iso</code> → send reminder.</div>
+          <div>4. <strong>Emergency Alert:</strong> Filter where <code>urgency</code> = <code>emergency</code> → notify front desk immediately.</div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div class="row-between">
+            <h4 class="section-label">Server Webhook Delivery Log</h4>
+            <button id="clearLogBtn" type="button" class="btn" style="padding:3px 8px;">Clear</button>
+          </div>
+          <div id="webhookLogList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Staff Admin Unlock Modal -->
+  <div id="staffModal" class="modal-backdrop hidden">
+    <div class="modal" style="max-width:340px;">
+      <div class="row-between">
+        <strong style="font-size:14px;">Clinic Staff Login</strong>
+        <button id="closeStaffBtn" type="button" class="btn" style="padding:4px 8px;">Close</button>
+      </div>
+      <p style="margin:0;font-size:12px;color:var(--muted);">
+        Enter your <code>ADMIN_PIN</code> to view the full patient schedule, clinic settings, and Zapier webhook logs.
+      </p>
+      <form id="staffLoginForm" style="display:flex;flex-direction:column;gap:10px;">
+        <input id="staffPinInput" class="input" type="password" inputmode="numeric" required placeholder="Enter Staff PIN" />
+        <div id="staffPinError" style="font-size:12px;color:var(--error);" class="hidden"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="cancelStaffBtn" type="button" class="btn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Unlock Staff Panel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Clinic Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="row-between">
+        <strong style="font-size:14px;">Dental Clinic Settings</strong>
+        <button id="closeSettingsBtn" type="button" class="btn" style="padding:4px 8px;">Close</button>
+      </div>
+      <form id="settingsForm" style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label class="field-label" for="setClinicName">Clinic Name</label>
+          <input id="setClinicName" class="input" type="text" required />
+        </div>
+        <div class="field-grid">
+          <div>
+            <label class="field-label" for="setClinicPhone">Clinic Phone</label>
+            <input id="setClinicPhone" class="input" type="text" />
+          </div>
+          <div>
+            <label class="field-label" for="setSlotStep">Slot Interval</label>
+            <select id="setSlotStep" class="input">
+              <option value="15">Every 15 minutes</option>
+              <option value="30">Every 30 minutes</option>
+              <option value="45">Every 45 minutes</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="setClinicAddress">Clinic Address</label>
+          <input id="setClinicAddress" class="input" type="text" />
+        </div>
+        <div class="field-grid">
+          <div>
+            <label class="field-label" for="setStartHour">Opening Hour</label>
+            <select id="setStartHour" class="input"></select>
+          </div>
+          <div>
+            <label class="field-label" for="setEndHour">Closing Hour</label>
+            <select id="setEndHour" class="input"></select>
+          </div>
+        </div>
+        <div>
+          <span class="field-label">Open Days</span>
+          <div id="openDaysCheckboxes" style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px;"></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="cancelSettingsBtn" type="button" class="btn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Settings</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reschedule Modal (Staff) -->
+  <div id="rescheduleModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="row-between">
+        <strong style="font-size:14px;">Reschedule Dental Visit</strong>
+        <button id="closeRescheduleBtn" type="button" class="btn" style="padding:4px 8px;">Close</button>
+      </div>
+      <p id="rescheduleInfo" style="margin:0;font-size:12px;color:var(--muted);"></p>
+      <form id="rescheduleForm" style="display:flex;flex-direction:column;gap:12px;">
+        <input id="rescheduleId" type="hidden" />
+        <div>
+          <label class="field-label" for="rescheduleDate">New Date</label>
+          <input id="rescheduleDate" class="input" type="date" required />
+        </div>
+        <div>
+          <label class="field-label" for="rescheduleTime">Available Time</label>
+          <select id="rescheduleTime" class="input" required></select>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="cancelRescheduleBtn" type="button" class="btn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save & Notify Zapier</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      let serverMode = false;
+      let serverWebhookConfigured = false;
+      let envWebhookLocked = false;
+      let adminPin = '';
+      let isAdmin = false;
+
+      const memoryStore = {};
+      function loadJSON(key, fallback) {
+        try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : fallback; }
+        catch (e) { return key in memoryStore ? memoryStore[key] : fallback; }
+      }
+      function saveJSON(key, value) {
+        memoryStore[key] = value;
+        try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+      }
+
+      const pad2 = n => String(n).padStart(2, '0');
+      const toDateKey = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+      const parseDateKey = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d); };
+      const addDays = (date, days) => { const d = new Date(date.getFullYear(), date.getMonth(), date.getDate()); d.setDate(d.getDate() + days); return d; };
+      const minutesToHHMM = mins => `${pad2(Math.floor(mins / 60))}:${pad2(mins % 60)}`;
+      const hhmmToMinutes = hhmm => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+      const formatTime12 = hhmm => { const [h, m] = hhmm.split(':').map(Number); return `${h % 12 || 12}:${pad2(m)} ${h >= 12 ? 'PM' : 'AM'}`; };
+      const formatDateHuman = key => parseDateKey(key).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      const getLocalTimezone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
+      function toLocalISO(dateKey, hhmm, shiftHours = 0) {
+        const d = parseDateKey(dateKey);
+        const [h, m] = hhmm.split(':').map(Number);
+        d.setHours(h + shiftHours, m, 0, 0);
+        const off = -d.getTimezoneOffset(), sign = off >= 0 ? '+' : '-', abs = Math.abs(off);
+        return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:00${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
+      }
+      const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+      const DENTAL_SERVICES = [
+        { id: 'checkup', name: 'Checkup & Scaling/Cleaning', category: 'Preventive', duration: 45, fee: '$95', defaultUrgency: 'routine', prep: 'Brush normally before your visit. New patients: arrive 15 min early with ID & insurance card.' },
+        { id: 'emergency', name: 'Emergency Toothache / Pain Visit', category: 'Emergency', duration: 30, fee: '$85 exam', defaultUrgency: 'emergency', prep: 'Bring a list of painkillers taken today. Seek ER care immediately for severe facial swelling or breathing difficulty.' },
+        { id: 'filling', name: 'Cavity Filling / Restoration', category: 'Restorative', duration: 45, fee: '$150–$240', defaultUrgency: 'routine', prep: 'Eat a light meal beforehand; local numbing lasts 2–3 hours.' },
+        { id: 'whitening', name: 'In-Office Teeth Whitening', category: 'Cosmetic', duration: 60, fee: '$290', defaultUrgency: 'routine', prep: 'Avoid coffee, tea, or dark sauces for 24 hours after whitening.' },
+        { id: 'rootcanal', name: 'Root Canal Consultation & X-Ray', category: 'Endodontics', duration: 60, fee: '$120 consult', defaultUrgency: 'urgent', prep: 'Bring any recent dental X-rays and list current medications.' },
+        { id: 'ortho', name: 'Braces / Clear Aligners Consult', category: 'Orthodontics', duration: 30, fee: 'Free consult', defaultUrgency: 'routine', prep: 'Includes digital scan and treatment timeline.' },
+        { id: 'extraction', name: 'Tooth Extraction / Wisdom Tooth Consult', category: 'Oral Surgery', duration: 45, fee: '$110 consult', defaultUrgency: 'urgent', prep: 'Inform us of blood thinners or allergies. Plan light rest afterwards.' },
+        { id: 'pediatric', name: 'Kids Dental Checkup (Pediatric)', category: 'Pediatric', duration: 30, fee: '$75', defaultUrgency: 'routine', prep: 'Parent or legal guardian must accompany the child.' }
+      ];
+
+      const DENTISTS = [
+        { id: 'dr_sarah', name: 'Dr. Sarah Ahmed, DDS', specialty: 'General & Cosmetic', services: ['checkup', 'filling', 'whitening', 'emergency'] },
+        { id: 'dr_kamran', name: 'Dr. Kamran Malik, BDS', specialty: 'Endodontics & Emergency', services: ['emergency', 'rootcanal', 'extraction', 'filling', 'checkup'] },
+        { id: 'dr_ayesha', name: 'Dr. Ayesha Tariq, DMD', specialty: 'Orthodontics & Pediatric', services: ['ortho', 'pediatric', 'checkup', 'whitening'] }
+      ];
+
+      const DEFAULT_CONFIG = {
+        clinicName: 'BrightSmile Dental Clinic',
+        clinicPhone: '+92 51 555 0199',
+        clinicAddress: 'Suite 204, Medical Plaza, Main Boulevard',
+        startHour: 9,
+        endHour: 18,
+        slotStep: 30,
+        openDays: [1, 2, 3, 4, 5, 6],
+        timezone: getLocalTimezone(),
+        webhookUrl: ''
+      };
+
+      function nextOpenDay(openDays, offset = 0) {
+        let d = addDays(new Date(), offset);
+        for (let i = 0; i < 14; i++) {
+          if (openDays.includes(d.getDay())) return toDateKey(d);
+          d = addDays(d, 1);
+        }
+        return toDateKey(addDays(new Date(), 1));
+      }
+
+      const loadedConfig = Object.assign({}, DEFAULT_CONFIG, loadJSON('zda_config_v3', {}));
+      const state = {
+        config: loadedConfig,
+        services: DENTAL_SERVICES,
+        dentists: DENTISTS,
+        busySlots: [], // Public non-PII slots from server
+        myBookings: loadJSON('zda_my_bookings_v3', []), // Current visitor's own bookings
+        adminBookings: [], // All clinic bookings (only loaded when Staff PIN unlocked)
+        webhookLogs: loadJSON('zda_logs_v3', []),
+        selectedDate: nextOpenDay(loadedConfig.openDays, 1),
+        selectedServiceId: 'checkup',
+        selectedDentistId: 'any',
+        selectedSlot: null,
+        draft: null
+      };
+
+      function visibleBookings() {
+        return isAdmin && serverMode ? state.adminBookings : state.myBookings;
+      }
+
+      function getService(id) { return state.services.find(s => s.id === id) || state.services[0]; }
+      function getDentist(id) { return state.dentists.find(d => d.id === id) || state.dentists[0]; }
+
+      function eligibleDentists(serviceId, requestedId = 'any') {
+        if (requestedId && requestedId !== 'any') return [getDentist(requestedId)];
+        const matched = state.dentists.filter(d => d.services.includes(serviceId));
+        return matched.length ? matched : state.dentists;
+      }
+
+      function isDayOpen(dateKey) {
+        const d = parseDateKey(dateKey), today = new Date(); today.setHours(0, 0, 0, 0);
+        return d >= today && state.config.openDays.includes(d.getDay());
+      }
+
+      function checkAvailability(dateKey, serviceId, requestedDentistId = 'any', excludeId = null) {
+        if (!isDayOpen(dateKey)) return [];
+        const svc = getService(serviceId), docs = eligibleDentists(serviceId, requestedDentistId);
+        const startMin = state.config.startHour * 60, endMin = state.config.endHour * 60, step = Number(state.config.slotStep) || 30;
+        const now = new Date(), isToday = dateKey === toDateKey(now), nowMin = now.getHours() * 60 + now.getMinutes() + 15;
+
+        const occupied = serverMode
+          ? (isAdmin
+              ? state.adminBookings.filter(b => b.status !== 'cancelled' && b.date === dateKey && b.id !== excludeId)
+              : state.busySlots.filter(b => b.date === dateKey))
+          : state.myBookings.filter(b => b.status !== 'cancelled' && b.date === dateKey && b.id !== excludeId);
+
+        const slots = [];
+        for (let t = startMin; t + svc.duration <= endMin; t += step) {
+          const slotEnd = t + svc.duration, isPast = isToday && t < nowMin;
+          const freeDoc = isPast ? null : docs.find(doc => !occupied.some(b => b.dentistId === doc.id && t < hhmmToMinutes(b.endTime) && slotEnd > hhmmToMinutes(b.startTime)));
+          slots.push({ startTime: minutesToHHMM(t), endTime: minutesToHHMM(slotEnd), available: Boolean(freeDoc), dentistId: freeDoc ? freeDoc.id : docs[0].id, dentistName: freeDoc ? freeDoc.name : docs[0].name });
+        }
+        return slots;
+      }
+
+      function findEarliestEmergencySlot() {
+        const today = new Date();
+        for (let i = 0; i < 7; i++) {
+          const dk = toDateKey(addDays(today, i));
+          const open = checkAvailability(dk, 'emergency', 'any').filter(s => s.available);
+          if (open.length) return { date: dk, slots: open };
+        }
+        return null;
+      }
+
+      function buildZapierPayload(eventType, b, extra = {}) {
+        const tz = state.config.timezone || getLocalTimezone();
+        const urgPrefix = b.urgency === 'emergency' ? '[EMERGENCY] ' : (b.urgency === 'urgent' ? '[URGENT] ' : '');
+        const smsText = eventType === 'appointment.cancelled'
+          ? `${state.config.clinicName}: Your dental appointment (${b.id}) on ${formatDateHuman(b.date)} at ${formatTime12(b.startTime)} was cancelled. Call ${state.config.clinicPhone} to rebook.`
+          : `${state.config.clinicName}: Confirmed (${b.id}) — ${b.serviceName} with ${b.dentistName} on ${formatDateHuman(b.date)} at ${formatTime12(b.startTime)}. ${b.patientType === 'new' ? 'Arrive 15 min early. ' : ''}${state.config.clinicAddress}`;
+
+        return Object.assign({
+          event: eventType,
+          booking_id: b.id,
+          status: b.status,
+          clinic_name: state.config.clinicName,
+          clinic_phone: state.config.clinicPhone,
+          clinic_address: state.config.clinicAddress,
+          service_name: b.serviceName,
+          service_category: b.serviceCategory,
+          duration_minutes: b.duration,
+          estimated_fee: b.estimatedFee,
+          dentist_id: b.dentistId,
+          dentist_name: b.dentistName,
+          dentist_specialty: b.dentistSpecialty,
+          urgency: b.urgency,
+          patient_type: b.patientType,
+          patient_name: b.patientName,
+          patient_phone: b.patientPhone,
+          patient_email: b.patientEmail,
+          insurance_provider: b.insuranceProvider || 'Self-Pay',
+          insurance_member_id: b.insuranceMemberId || '',
+          reason_for_visit: b.reasonForVisit || '',
+          medical_alerts: b.medicalAlerts || 'None reported',
+          reminder_channel: b.reminderChannel || 'whatsapp',
+          date: b.date,
+          start_time: b.startTime,
+          end_time: b.endTime,
+          start_iso: toLocalISO(b.date, b.startTime),
+          end_iso: toLocalISO(b.date, b.endTime),
+          reminder_24h_iso: toLocalISO(b.date, b.startTime, -24),
+          timezone: tz,
+          prep_instructions: b.prepInstructions || '',
+          calendar_summary: `${urgPrefix}${b.serviceName} — ${b.patientName} (${b.dentistName})`,
+          calendar_description: [
+            `Booking ID: ${b.id} | Status: ${b.status.toUpperCase()} | Urgency: ${b.urgency.toUpperCase()}`,
+            `Patient: ${b.patientName} (${b.patientType === 'new' ? 'New Patient' : 'Returning'})`,
+            `Phone/WhatsApp: ${b.patientPhone} | Email: ${b.patientEmail}`,
+            `Dentist: ${b.dentistName} (${b.dentistSpecialty})`,
+            `Treatment: ${b.serviceName} (${b.duration} min · Est. ${b.estimatedFee})`,
+            `Insurance: ${b.insuranceProvider || 'Self-Pay'}${b.insuranceMemberId ? ' · ' + b.insuranceMemberId : ''}`,
+            `Reason/Symptoms: ${b.reasonForVisit || 'Not specified'}`,
+            `Medical Alerts/Allergies: ${b.medicalAlerts || 'None reported'}`
+          ].join('\n'),
+          sms_confirmation_text: smsText,
+          sent_at: new Date().toISOString()
+        }, extra);
+      }
+
+      async function refreshBusySlots() {
+        if (!serverMode) return;
+        try {
+          const r = await fetch('/api/busy-slots');
+          if (r.ok) { const d = await r.json(); state.busySlots = d.busy || []; }
+        } catch (e) {}
+      }
+
+      async function refreshAdminState() {
+        if (!serverMode || !isAdmin) return;
+        const r = await fetch('/api/admin/state', { headers: { 'X-Admin-Pin': adminPin } });
+        if (r.ok) {
+          const d = await r.json();
+          state.adminBookings = d.bookings || [];
+          state.webhookLogs = d.webhookLogs || [];
+          if (d.clinicConfig) state.config = Object.assign({}, state.config, d.clinicConfig);
+          envWebhookLocked = Boolean(d.envWebhookLocked);
+        }
+      }
+
+      async function createBooking(input) {
+        const svc = getService(input.serviceId);
+        const slot = checkAvailability(input.date, svc.id, input.dentistId || 'any').find(s => s.startTime === input.startTime && s.available);
+        if (!slot) return { ok: false, error: 'That time slot is no longer available.' };
+        const doc = getDentist(slot.dentistId);
+        const booking = {
+          id: 'DEN-' + Math.floor(2100 + Math.random() * 7800),
+          serviceId: svc.id, serviceName: svc.name, serviceCategory: svc.category,
+          duration: svc.duration, estimatedFee: svc.fee,
+          dentistId: doc.id, dentistName: doc.name, dentistSpecialty: doc.specialty,
+          date: input.date, startTime: slot.startTime, endTime: slot.endTime,
+          patientType: input.patientType || 'new', urgency: input.urgency || svc.defaultUrgency || 'routine',
+          patientName: input.patientName.trim(), patientPhone: input.patientPhone.trim(), patientEmail: input.patientEmail.trim(),
+          insuranceProvider: (input.insuranceProvider || 'Self-Pay').trim(), insuranceMemberId: (input.insuranceMemberId || '').trim(),
+          reasonForVisit: (input.reasonForVisit || '').trim(), medicalAlerts: (input.medicalAlerts || 'None reported').trim(),
+          reminderChannel: input.reminderChannel || 'whatsapp', prepInstructions: svc.prep,
+          status: 'confirmed', createdAt: new Date().toISOString()
+        };
+        const zapierPayload = buildZapierPayload('appointment.created', booking);
+
+        let webhook = { status: 'simulated', detail: 'Saved locally' };
+        if (serverMode) {
+          const r = await fetch('/api/bookings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ booking, zapierPayload })
+          });
+          const data = await r.json();
+          if (!r.ok || !data.ok) return { ok: false, error: data.error || 'Booking failed.' };
+          webhook = data.webhook || webhook;
+          await refreshBusySlots();
+          if (isAdmin) await refreshAdminState();
+        } else if ((state.config.webhookUrl || '').trim()) {
+          try {
+            const r = await fetch(state.config.webhookUrl.trim(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(zapierPayload) });
+            webhook = { status: r.ok ? 'delivered' : 'error', detail: `HTTP ${r.status}` };
+          } catch (e) {
+            try { await fetch(state.config.webhookUrl.trim(), { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(zapierPayload) }); webhook = { status: 'delivered', detail: 'Sent via no-cors' }; }
+            catch (e2) { webhook = { status: 'error', detail: e2.message }; }
+          }
+          state.webhookLogs.unshift({ id: 'WH-' + Date.now(), timestamp: new Date().toISOString(), event: 'appointment.created', bookingId: booking.id, urgency: booking.urgency, status: webhook.status, detail: webhook.detail, payload: zapierPayload });
+          saveJSON('zda_logs_v3', state.webhookLogs.slice(0, 40));
+        }
+
+        state.myBookings.unshift(booking);
+        saveJSON('zda_my_bookings_v3', state.myBookings);
+        renderAll();
+        return { ok: true, booking, webhook };
+      }
+
+      async function rescheduleBooking(id, newDate, newTime) {
+        const list = visibleBookings();
+        const b = list.find(x => x.id.toUpperCase() === id.toUpperCase() && x.status !== 'cancelled');
+        if (!b) return { ok: false, error: `Booking ${id} not found.` };
+        const slot = checkAvailability(newDate, b.serviceId, b.dentistId, b.id).find(s => s.startTime === newTime && s.available);
+        if (!slot) return { ok: false, error: 'Slot unavailable.' };
+
+        const prev = { previous_date: b.date, previous_start_time: b.startTime, previous_start_iso: toLocalISO(b.date, b.startTime) };
+        const updated = Object.assign({}, b, { date: newDate, startTime: slot.startTime, endTime: slot.endTime, status: 'rescheduled' });
+        const zapierPayload = buildZapierPayload('appointment.rescheduled', updated, prev);
+
+        if (serverMode && isAdmin) {
+          const r = await fetch(`/api/admin/bookings/${encodeURIComponent(b.id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', 'X-Admin-Pin': adminPin },
+            body: JSON.stringify({ action: 'reschedule', date: newDate, startTime: slot.startTime, endTime: slot.endTime, zapierPayload })
+          });
+          const d = await r.json();
+          if (!r.ok || !d.ok) return { ok: false, error: d.error || 'Reschedule failed.' };
+          await refreshBusySlots();
+          await refreshAdminState();
+          renderAll();
+          return { ok: true, booking: d.booking, webhook: d.webhook };
+        }
+
+        Object.assign(b, updated);
+        saveJSON('zda_my_bookings_v3', state.myBookings);
+        renderAll();
+        return { ok: true, booking: b, webhook: { status: 'simulated' } };
+      }
+
+      async function cancelBooking(id, emailForSelfCancel = '') {
+        const list = visibleBookings();
+        const b = list.find(x => x.id.toUpperCase() === id.toUpperCase() && x.status !== 'cancelled');
+        if (!b && !serverMode) return { ok: false, error: `Booking ${id} not found.` };
+
+        const updated = b ? Object.assign({}, b, { status: 'cancelled' }) : { id, status: 'cancelled' };
+        const zapierPayload = b ? buildZapierPayload('appointment.cancelled', updated) : { event: 'appointment.cancelled', booking_id: id };
+
+        if (serverMode) {
+          const endpoint = isAdmin ? `/api/admin/bookings/${encodeURIComponent(id)}` : '/api/bookings/self-cancel';
+          const r = await fetch(endpoint, {
+            method: isAdmin ? 'PATCH' : 'POST',
+            headers: Object.assign({ 'Content-Type': 'application/json' }, isAdmin ? { 'X-Admin-Pin': adminPin } : {}),
+            body: JSON.stringify(isAdmin ? { action: 'cancel', zapierPayload } : { bookingId: id, email: emailForSelfCancel || (b && b.patientEmail) || '', zapierPayload })
+          });
+          const d = await r.json();
+          if (!r.ok || !d.ok) return { ok: false, error: d.error || 'Cancel failed.' };
+          const mine = state.myBookings.find(x => x.id.toUpperCase() === id.toUpperCase());
+          if (mine) { mine.status = 'cancelled'; saveJSON('zda_my_bookings_v3', state.myBookings); }
+          await refreshBusySlots();
+          if (isAdmin) await refreshAdminState();
+          renderAll();
+          return { ok: true, booking: d.booking, webhook: d.webhook };
+        }
+
+        b.status = 'cancelled';
+        saveJSON('zda_my_bookings_v3', state.myBookings);
+        renderAll();
+        return { ok: true, booking: b, webhook: { status: 'simulated' } };
+      }
+
+      // ---------- NLP Extractors ----------
+      const extractEmail = t => (t.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/) || [null])[0];
+      const extractPhone = t => { const m = t.match(/(?:\+?\d[\d\s\-()]{7,16}\d)/); return m ? m[0].trim() : null; };
+      const extractBookingId = t => { const m = t.match(/\bDEN-\d{4}\b/i); return m ? m[0].toUpperCase() : null; };
+      const detectRedFlag = t => /\b(trouble breathing|can't breathe|difficulty swallowing|severe facial swelling|eye swollen|high fever)\b/i.test(t);
+
+      function extractDentalService(t) {
+        const l = t.toLowerCase();
+        if (/\b(toothache|pain|hurts|aching|swollen|swelling|broken tooth|chipped|abscess|bleeding|emergency|urgent)\b/.test(l)) return 'emergency';
+        if (/\b(whiten|whitening|bleach)\b/.test(l)) return 'whitening';
+        if (/\b(root\s*canal|endo|nerve)\b/.test(l)) return 'rootcanal';
+        if (/\b(brace|braces|aligner|invisalign|ortho)\b/.test(l)) return 'ortho';
+        if (/\b(extract|extraction|wisdom\s*tooth|pull)\b/.test(l)) return 'extraction';
+        if (/\b(filling|cavity|cavities|decay)\b/.test(l)) return 'filling';
+        if (/\b(kid|child|pediatric|son|daughter)\b/.test(l)) return 'pediatric';
+        if (/\b(clean|cleaning|scaling|polish|checkup|check-up|check up|exam|routine)\b/.test(l)) return 'checkup';
+        return null;
+      }
+      function extractDentist(t) {
+        const l = t.toLowerCase();
+        if (/\bsarah\b|\bahmed\b/.test(l)) return 'dr_sarah';
+        if (/\bkamran\b|\bmalik\b/.test(l)) return 'dr_kamran';
+        if (/\bayesha\b|\btariq\b/.test(l)) return 'dr_ayesha';
+        return null;
+      }
+      function extractPatientType(t) {
+        const l = t.toLowerCase();
+        if (/\b(new patient|first time|first visit|i'm new|i am new)\b/.test(l)) return 'new';
+        if (/\b(returning|existing|regular patient)\b/.test(l)) return 'returning';
+        return null;
+      }
+      function extractDate(t) {
+        const l = t.toLowerCase(), today = new Date(); today.setHours(0,0,0,0);
+        const iso = t.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})\b/);
+        if (iso) return `${iso[1]}-${pad2(Number(iso[2]))}-${pad2(Number(iso[3]))}`;
+        const months = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+        const mm = t.match(new RegExp(`\\b(${months.join('|')})[a-z]*\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s*(20\\d{2}))?\\b`, 'i'));
+        if (mm) {
+          let cand = new Date(mm[3] ? Number(mm[3]) : today.getFullYear(), months.indexOf(mm[1].toLowerCase().slice(0,3)), Number(mm[2]));
+          if (!mm[3] && cand < today) cand = new Date(today.getFullYear() + 1, cand.getMonth(), cand.getDate());
+          if (!isNaN(cand.getTime())) return toDateKey(cand);
+        }
+        if (/\btoday\b|\basap\b|\bsoonest\b/.test(l)) return toDateKey(today);
+        if (/\btomorrow\b|\btmrw\b/.test(l)) return toDateKey(addDays(today, 1));
+        const days = ['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+        const sDays = ['sun','mon','tue','wed','thu','fri','sat'];
+        for (let i = 0; i < 7; i++) {
+          const m = l.match(new RegExp(`\\b(next\\s+)?(${days[i]}|${sDays[i]})\\b`, 'i'));
+          if (m) { let diff = (i - today.getDay() + 7) % 7 || 7; if (m[1] && diff < 7) diff += 7; return toDateKey(addDays(today, diff)); }
+        }
+        return null;
+      }
+      function extractTime(t) {
+        const m12 = t.match(/\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*(am|pm)\b/i);
+        if (m12) { let h = Number(m12[1]), min = m12[2] ? Number(m12[2]) : 0, ap = m12[3].toLowerCase(); if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0; return `${pad2(h)}:${pad2(min)}`; }
+        const m24 = t.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+        return m24 ? `${pad2(Number(m24[1]))}:${pad2(Number(m24[2]))}` : null;
+      }
+      function extractName(text, email, phone) {
+        const exp = text.match(/(?:my name is|i am|i'm|name:\s*)([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,2})/i);
+        if (exp) return exp[1].trim();
+        if (email || phone) {
+          let s = text; if (email) s = s.replace(email, ''); if (phone) s = s.replace(phone, '');
+          const w = s.replace(/[,;|<>()]/g, ' ').replace(/\b(new|returning|patient|my|email|phone|whatsapp|is|and|name)\b/gi, ' ').trim().split(/\s+/).filter(x => /^[a-zA-Z'-]{2,}$/.test(x));
+          if (w.length >= 1 && w.length <= 3) return w.map(x => x[0].toUpperCase() + x.slice(1)).join(' ');
+        }
+        return null;
+      }
+
+      // ---------- Chat UI & Brain ----------
+      const chatEl = document.getElementById('chatMessages');
+      function appendMessage(role, html, { tools = [], chips = [] } = {}) {
+        const wrap = document.createElement('div'); wrap.className = `msg ${role}`;
+        if (tools.length && role === 'agent') {
+          const r = document.createElement('div'); r.className = 'tools-row';
+          tools.forEach(t => { const p = document.createElement('span'); p.className = 'tool-pill'; p.textContent = `${t.name} → ${t.result}`; r.appendChild(p); });
+          wrap.appendChild(r);
+        }
+        const b = document.createElement('div'); b.className = 'bubble'; b.innerHTML = html; wrap.appendChild(b);
+        if (chips.length && role === 'agent') {
+          const r = document.createElement('div'); r.className = 'chips-row';
+          chips.forEach(ch => {
+            const btn = document.createElement('button'); btn.type = 'button'; btn.className = `chip ${ch.primary ? 'primary' : ''}`;
+            btn.textContent = ch.label; btn.addEventListener('click', () => handleUserMessage(ch.value || ch.label)); r.appendChild(btn);
+          });
+          wrap.appendChild(r);
+        }
+        chatEl.appendChild(wrap); chatEl.scrollTop = chatEl.scrollHeight;
+      }
+
+      async function handleUserMessage(raw) {
+        const text = raw.trim(); if (!text) return;
+        document.getElementById('starterPrompts').classList.add('hidden');
+        appendMessage('user', escapeHtml(text));
+        const lower = text.toLowerCase();
+
+        if (/^(nevermind|start over|reset|stop)$/.test(lower)) { state.draft = null; appendMessage('agent', 'Cleared current request. How can I help?'); return; }
+
+        if (state.draft && state.draft.awaitingConfirm) {
+          if (/^(yes|y|confirm|book it|ok|sure)\b/i.test(lower)) {
+            const res = await createBooking(state.draft);
+            if (!res.ok) { state.draft.awaitingConfirm = false; state.draft.startTime = null; appendMessage('agent', `${escapeHtml(res.error)} Pick another time.`); return; }
+            const b = res.booking; state.draft = null;
+            appendMessage('agent',
+              `<strong>Appointment Confirmed!</strong> (<code>${b.id}</code>)<br>${escapeHtml(b.serviceName)} with ${escapeHtml(b.dentistName)}<br>${formatDateHuman(b.date)} · ${formatTime12(b.startTime)} – ${formatTime12(b.endTime)}<br><small style="color:var(--muted);">Prep: ${escapeHtml(b.prepInstructions)}</small>`,
+              { tools: [{ name: 'book_dental_visit', result: b.id }] }
+            );
+            return;
+          } else if (/^(no|change|edit|cancel)\b/i.test(lower)) {
+            state.draft.awaitingConfirm = false; appendMessage('agent', 'Tell me what you want to change.'); return;
+          }
+        }
+
+        if (!state.draft && /\b(price|prices|cost|fee|fees|services|insurance)\b/.test(lower) && !extractTime(text)) {
+          const list = state.services.map(s => `• <strong>${escapeHtml(s.name)}</strong> (${s.duration}m) — ${escapeHtml(s.fee)}`).join('<br>');
+          appendMessage('agent', `Here are our services & estimated fees:<br><br>${list}<br><br>Which visit would you like to book?`, {
+            chips: [{ label: 'Checkup & Cleaning', value: 'Book a checkup & cleaning' }, { label: 'Emergency Toothache', value: 'I have a toothache' }]
+          });
+          return;
+        }
+
+        if (/\bcancel\b/.test(lower) && (!state.draft || state.draft.intent !== 'book')) {
+          const bid = extractBookingId(text), email = extractEmail(text);
+          if (!bid) {
+            const mine = visibleBookings().filter(b => b.status !== 'cancelled');
+            appendMessage('agent', mine.length ? 'Which appointment ID should I cancel? (24h cancellation notice policy applies)' : 'Please share your Booking ID and email (e.g., <code>Cancel DEN-2105 ali@example.com</code>).', {
+              chips: mine.slice(0, 3).map(b => ({ label: `Cancel ${b.id}`, value: `Cancel ${b.id} ${b.patientEmail}` }))
+            });
+            return;
+          }
+          const res = await cancelBooking(bid, email || '');
+          if (!res.ok) { appendMessage('agent', escapeHtml(res.error)); return; }
+          appendMessage('agent', `Cancelled <strong>${res.booking.id}</strong>. Your slot has been released.`);
+          return;
+        }
+
+        const pSvc = extractDentalService(text), pDoc = extractDentist(text), pDate = extractDate(text), pTime = extractTime(text), pEmail = extractEmail(text), pPhone = extractPhone(text), pType = extractPatientType(text);
+        const redFlag = detectRedFlag(text);
+
+        if (!state.draft && /\b(available|availability|open|free|slots)\b/.test(lower) && !pTime && !pEmail && !pPhone) {
+          const svc = getService(pSvc || state.selectedServiceId), dk = pDate || nextOpenDay(state.config.openDays, 1);
+          state.selectedServiceId = svc.id; state.selectedDentistId = pDoc || 'any'; state.selectedDate = dk; renderCalendar();
+          const open = checkAvailability(dk, svc.id, pDoc || 'any').filter(s => s.available);
+          appendMessage('agent', open.length ? `Open <strong>${escapeHtml(svc.name)}</strong> slots on <strong>${formatDateHuman(dk)}</strong>:` : `No open slots on ${formatDateHuman(dk)}.`, {
+            tools: [{ name: 'check_availability', result: `${open.length} open` }],
+            chips: open.slice(0, 5).map(s => ({ label: `${formatTime12(s.startTime)} (${s.dentistName.split(',')[0]})`, value: `Book ${svc.name} on ${dk} at ${formatTime12(s.startTime)}` }))
+          });
+          return;
+        }
+
+        if (!state.draft) {
+          const isEmerg = pSvc === 'emergency' || redFlag;
+          state.draft = { intent: 'book', serviceId: pSvc, dentistId: pDoc || 'any', date: pDate, startTime: pTime, patientType: pType, urgency: isEmerg ? 'emergency' : (pSvc ? getService(pSvc).defaultUrgency : 'routine'), patientName: extractName(text, pEmail, pPhone), patientPhone: pPhone, patientEmail: pEmail, insuranceProvider: null, medicalAlerts: null, reasonForVisit: isEmerg ? text : '', reminderChannel: 'whatsapp', awaitingConfirm: false, askedExtras: false };
+          if (isEmerg && !pTime) {
+            const earliest = findEarliestEmergencySlot();
+            const alertHtml = redFlag ? '<div class="safety-box"><strong>Medical Safety Alert:</strong> For severe facial swelling or trouble breathing/swallowing, go to the nearest ER immediately.</div>' : '';
+            if (earliest) {
+              state.draft.date = earliest.date; state.selectedServiceId = 'emergency'; state.selectedDate = earliest.date; renderCalendar();
+              appendMessage('agent', `${alertHtml}Flagged as an <strong>Urgent Dental Emergency</strong>. Earliest priority slots on <strong>${formatDateHuman(earliest.date)}</strong>:`, {
+                tools: [{ name: 'triage_urgency', result: 'EMERGENCY' }, { name: 'check_availability', result: `${earliest.slots.length} priority` }],
+                chips: earliest.slots.slice(0, 5).map(s => ({ label: `${formatTime12(s.startTime)} (${s.dentistName.split(',')[0]})`, value: formatTime12(s.startTime) }))
+              });
+              return;
+            }
+          }
+        } else {
+          if (pSvc && !state.draft.serviceId) state.draft.serviceId = pSvc;
+          if (pDoc) state.draft.dentistId = pDoc;
+          if (pDate) state.draft.date = pDate;
+          if (pTime) state.draft.startTime = pTime;
+          if (pPhone) state.draft.patientPhone = pPhone;
+          if (pEmail) state.draft.patientEmail = pEmail;
+          if (pType) state.draft.patientType = pType;
+          if (state.draft.askedExtras && !state.draft.awaitingConfirm) {
+            if (/^(none|no|skip|self-pay|cash)$/i.test(lower)) { state.draft.insuranceProvider = 'Self-Pay'; state.draft.medicalAlerts = 'None reported'; }
+            else if (/allerg|penicillin|latex|anxiety/i.test(lower)) { state.draft.medicalAlerts = text; state.draft.insuranceProvider = state.draft.insuranceProvider || 'Self-Pay'; }
+            else { state.draft.insuranceProvider = text; state.draft.medicalAlerts = state.draft.medicalAlerts || 'None reported'; }
+          } else {
+            const nm = extractName(text, pEmail, pPhone);
+            if (nm) state.draft.patientName = nm;
+          }
+        }
+
+        if (!state.draft.serviceId && (state.draft.date || state.draft.startTime)) state.draft.serviceId = 'checkup';
+        if (!state.draft.serviceId) {
+          appendMessage('agent', 'What type of dental visit do you need?', { chips: [{ label: 'Checkup & Cleaning', value: 'Checkup & cleaning' }, { label: 'Emergency Toothache', value: 'Emergency toothache' }, { label: 'Teeth Whitening', value: 'Teeth whitening' }, { label: 'Braces Consult', value: 'Braces consult' }] });
+          return;
+        }
+        const svc = getService(state.draft.serviceId);
+        if (!state.draft.date) {
+          const d1 = nextOpenDay(state.config.openDays, 0), d2 = nextOpenDay(state.config.openDays, 1);
+          appendMessage('agent', `What date works for <strong>${escapeHtml(svc.name)}</strong>?`, { chips: [{ label: formatDateHuman(d1), value: d1 }, { label: formatDateHuman(d2), value: d2 }] });
+          return;
+        }
+        state.selectedServiceId = svc.id; state.selectedDentistId = state.draft.dentistId || 'any'; state.selectedDate = state.draft.date; renderCalendar();
+        const open = checkAvailability(state.draft.date, svc.id, state.draft.dentistId || 'any').filter(s => s.available);
+        if (!open.length) { const bad = state.draft.date; state.draft.date = null; state.draft.startTime = null; appendMessage('agent', `No open slots on ${formatDateHuman(bad)}. Pick another day.`); return; }
+        if (!state.draft.startTime) {
+          appendMessage('agent', `Pick an open time on <strong>${formatDateHuman(state.draft.date)}</strong>:`, { chips: open.slice(0, 6).map(s => ({ label: `${formatTime12(s.startTime)} (${s.dentistName.split(',')[0]})`, value: formatTime12(s.startTime) })) });
+          return;
+        }
+        const slot = open.find(s => s.startTime === state.draft.startTime);
+        if (!slot) { state.draft.startTime = null; appendMessage('agent', 'That slot is taken. Closest open times:', { chips: open.slice(0, 5).map(s => ({ label: formatTime12(s.startTime), value: formatTime12(s.startTime) })) }); return; }
+        state.draft.dentistId = slot.dentistId;
+        if (!state.draft.patientType) {
+          appendMessage('agent', `<strong>${formatDateHuman(state.draft.date)} at ${formatTime12(slot.startTime)}</strong> with ${escapeHtml(slot.dentistName)} is open! Are you a new or returning patient?`, { chips: [{ label: 'New Patient', value: 'New patient' }, { label: 'Returning Patient', value: 'Returning patient' }] });
+          return;
+        }
+        if (!state.draft.patientName || !state.draft.patientPhone || !state.draft.patientEmail) {
+          const miss = []; if (!state.draft.patientName) miss.push('full name'); if (!state.draft.patientPhone) miss.push('phone/WhatsApp'); if (!state.draft.patientEmail) miss.push('email');
+          appendMessage('agent', `Please share your <strong>${miss.join(', ')}</strong> (e.g., Ali Hassan, +92 300 1234567, ali@example.com).`);
+          return;
+        }
+        if (!state.draft.askedExtras && !state.draft.insuranceProvider) {
+          state.draft.askedExtras = true;
+          appendMessage('agent', 'Any dental insurance or allergies/medical alerts for the dentist?', { chips: [{ label: 'Self-Pay, no allergies', value: 'Self-Pay' }, { label: 'Penicillin allergy', value: 'Penicillin allergy' }] });
+          return;
+        }
+        const doc = getDentist(slot.dentistId);
+        state.draft.awaitingConfirm = true;
+        appendMessage('agent',
+          `Confirm your dental visit:<br>• <strong>${escapeHtml(svc.name)}</strong> (${svc.duration}m · ${escapeHtml(svc.fee)})<br>• ${escapeHtml(doc.name)}<br>• ${formatDateHuman(state.draft.date)} · ${formatTime12(slot.startTime)}<br>• ${escapeHtml(state.draft.patientName)} (${state.draft.patientType}) · ${escapeHtml(state.draft.patientPhone)}<br>• ${escapeHtml(state.draft.insuranceProvider || 'Self-Pay')} · Alerts: ${escapeHtml(state.draft.medicalAlerts || 'None')}`,
+          { chips: [{ label: 'Confirm & Book Visit', value: 'Yes, confirm', primary: true }, { label: 'Change', value: 'No, change' }] }
+        );
+      }
+
+      // ---------- Renderers ----------
+      function applyRoleVisibility() {
+        const showAdmin = isAdmin || !serverMode;
+        document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hidden', !showAdmin));
+        document.querySelectorAll('.bookings-tab-label').forEach(el => { el.textContent = isAdmin ? 'Clinic Schedule' : 'My Visits'; });
+        document.getElementById('bookingsSectionHeading').textContent = isAdmin ? 'All Clinic Appointments (Staff View)' : 'Your Scheduled Visits';
+        document.getElementById('staffAuthBtn').textContent = isAdmin ? 'Lock Staff' : 'Staff';
+      }
+
+      function renderHeader() {
+        applyRoleVisibility();
+        document.getElementById('headerClinicName').textContent = state.config.clinicName;
+        const dn = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+        document.getElementById('headerSubtitle').textContent = `${state.config.openDays.map(d => dn[d]).join(', ')} · ${formatTime12(pad2(state.config.startHour)+':00')}–${formatTime12(pad2(state.config.endHour)+':00')} · ${state.config.clinicPhone}`;
+        const conn = serverWebhookConfigured || Boolean((state.config.webhookUrl || '').trim());
+        document.getElementById('zapierStatusDot').style.background = conn ? 'var(--success)' : 'var(--warning)';
+        document.getElementById('zapierStatusText').textContent = envWebhookLocked ? 'Zapier: Env Active' : (conn ? 'Zapier: Connected' : 'Zapier: Setup');
+        const activeCount = visibleBookings().filter(b => b.status !== 'cancelled').length;
+        document.querySelectorAll('.booking-count-badge').forEach(e => { e.textContent = String(activeCount); });
+      }
+
+      function renderCalendar() {
+        const sSel = document.getElementById('serviceSelect'), dSel = document.getElementById('dentistSelect'), fSel = document.getElementById('bookingDentistFilter');
+        if (!sSel.options.length) state.services.forEach(s => sSel.add(new Option(`${s.name} (${s.duration}m)`, s.id)));
+        if (!dSel.options.length) {
+          dSel.add(new Option('Any Available Dentist', 'any'));
+          state.dentists.forEach(d => { dSel.add(new Option(`${d.name.split(',')[0]} — ${d.specialty}`, d.id)); fSel.add(new Option(d.name.split(',')[0], d.id)); });
+        }
+        sSel.value = state.selectedServiceId; dSel.value = state.selectedDentistId;
+        const svc = getService(state.selectedServiceId);
+        document.getElementById('serviceInfoBar').innerHTML = `<span><strong>${escapeHtml(svc.category)}</strong> · ${svc.duration} min · Est. ${escapeHtml(svc.fee)}</span><span style="font-family:var(--font-mono);color:var(--muted);">${escapeHtml(state.config.timezone)}</span>`;
+        document.getElementById('customDateInput').value = state.selectedDate;
+        document.getElementById('customDateInput').min = toDateKey(new Date());
+
+        const strip = document.getElementById('dateStrip'); strip.innerHTML = '';
+        const today = new Date();
+        for (let i = 0; i < 7; i++) {
+          const d = addDays(today, i), key = toDateKey(d), open = isDayOpen(key);
+          const btn = document.createElement('button'); btn.type = 'button'; btn.disabled = !open;
+          btn.className = `date-btn ${key === state.selectedDate ? 'selected' : ''}`;
+          btn.innerHTML = `<span style="opacity:.8;">${d.toLocaleDateString(undefined,{weekday:'short'})}</span><strong class="tabular">${d.getDate()}</strong>`;
+          if (open) btn.addEventListener('click', () => { state.selectedDate = key; state.selectedSlot = null; document.getElementById('quickBookPanel').classList.add('hidden'); renderCalendar(); });
+          strip.appendChild(btn);
+        }
+
+        const slots = checkAvailability(state.selectedDate, svc.id, state.selectedDentistId);
+        document.getElementById('slotsHeading').textContent = `Times · ${formatDateHuman(state.selectedDate)}`;
+        document.getElementById('slotsCount').textContent = `${slots.filter(s => s.available).length} open`;
+        const grid = document.getElementById('timeSlotsGrid'); grid.innerHTML = '';
+        if (!isDayOpen(state.selectedDate)) { grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--muted);font-size:12px;padding:16px;">Clinic closed on this day.</div>'; return; }
+        slots.forEach(s => {
+          const btn = document.createElement('button'); btn.type = 'button'; btn.disabled = !s.available;
+          btn.className = `slot-btn tabular ${state.selectedSlot && state.selectedSlot.startTime === s.startTime ? 'picked' : ''}`;
+          btn.textContent = formatTime12(s.startTime);
+          if (s.available) {
+            btn.title = s.dentistName;
+            btn.addEventListener('click', () => {
+              state.selectedSlot = s;
+              document.getElementById('qbUrgency').value = svc.defaultUrgency || 'routine';
+              document.getElementById('quickBookSummary').textContent = `${formatDateHuman(state.selectedDate)} · ${formatTime12(s.startTime)} · ${s.dentistName.split(',')[0]}`;
+              document.getElementById('quickBookPanel').classList.remove('hidden');
+              renderCalendar();
+            });
+          }
+          grid.appendChild(btn);
+        });
+      }
+
+      function renderBookings() {
+        const filter = document.getElementById('bookingFilter').value, docF = document.getElementById('bookingDentistFilter').value;
+        const list = document.getElementById('bookingsList'); list.innerHTML = '';
+        const items = visibleBookings().filter(b => {
+          if (isAdmin && docF !== 'all' && b.dentistId !== docF) return false;
+          if (filter === 'active') return b.status !== 'cancelled';
+          if (filter === 'emergency') return b.status !== 'cancelled' && (b.urgency === 'emergency' || b.urgency === 'urgent');
+          return true;
+        });
+        if (!items.length) {
+          list.innerHTML = `<p style="text-align:center;color:var(--muted);font-size:12px;padding:24px 0;">${isAdmin ? 'No clinic appointments match.' : 'No visits booked in this session yet.'}</p>`;
+          return;
+        }
+        items.forEach(b => {
+          const color = b.status === 'cancelled' ? 'var(--error)' : (b.status === 'rescheduled' ? 'var(--warning)' : 'var(--success)');
+          const card = document.createElement('div'); card.className = 'card';
+          card.innerHTML = `
+            <div class="row-between">
+              <div><code style="font-size:12px;font-weight:600;">${escapeHtml(b.id)}</code> <span style="font-size:12px;color:${color};text-transform:capitalize;margin-left:4px;">${escapeHtml(b.status)}</span> ${b.urgency === 'emergency' ? '<span class="badge-emerg">Emergency</span>' : ''}</div>
+              <div class="tabular" style="font-size:12px;"><strong>${formatDateHuman(b.date)}</strong> · ${formatTime12(b.startTime)}</div>
+            </div>
+            <div style="font-weight:500;">${escapeHtml(b.serviceName)} (${b.duration}m)</div>
+            <div style="font-size:12px;color:var(--muted);">${escapeHtml(b.dentistName)} · ${escapeHtml(b.patientName)} (${b.patientType}) · ${escapeHtml(b.patientPhone)}</div>
+            ${b.medicalAlerts && b.medicalAlerts !== 'None reported' ? `<div style="font-size:12px;color:var(--warning);">Medical Alert: ${escapeHtml(b.medicalAlerts)}</div>` : ''}
+            ${b.status !== 'cancelled' ? `<div style="display:flex;gap:8px;">${isAdmin || !serverMode ? `<button data-reschedule="${b.id}" class="btn" type="button">Reschedule</button>` : ''}<button data-cancel="${b.id}" class="btn btn-danger" type="button">Cancel</button></div>` : ''}
+          `;
+          list.appendChild(card);
+        });
+        list.querySelectorAll('[data-reschedule]').forEach(btn => btn.addEventListener('click', () => openRescheduleModal(btn.dataset.reschedule)));
+        list.querySelectorAll('[data-cancel]').forEach(btn => btn.addEventListener('click', () => cancelBooking(btn.dataset.cancel)));
+      }
+
+      function renderWebhookLog() {
+        const input = document.getElementById('zapierWebhookUrl');
+        if (envWebhookLocked) {
+          input.value = '';
+          input.placeholder = 'Configured privately via ZAPIER_WEBHOOK_URL env var';
+          input.disabled = true;
+          document.getElementById('saveWebhookBtn').disabled = true;
+          document.getElementById('serverRelayNote').textContent = 'ZAPIER_WEBHOOK_URL is configured securely via Render/Railway environment variables.';
+        } else {
+          input.disabled = false;
+          document.getElementById('saveWebhookBtn').disabled = false;
+          input.value = state.config.webhookUrl || '';
+        }
+        const list = document.getElementById('webhookLogList'); list.innerHTML = '';
+        if (!state.webhookLogs.length) { list.innerHTML = '<p style="text-align:center;color:var(--muted);font-size:12px;padding:18px 0;">No webhook events yet.</p>'; return; }
+        state.webhookLogs.forEach(entry => {
+          const color = entry.status === 'delivered' ? 'var(--success)' : (entry.status === 'error' ? 'var(--error)' : 'var(--warning)');
+          const d = document.createElement('details'); d.className = 'card'; d.style.fontSize = '12px';
+          d.innerHTML = `<summary class="row-between" style="cursor:pointer;"><span><code>${escapeHtml(entry.event)}</code> <span style="color:var(--muted);">${escapeHtml(entry.bookingId)}</span></span><span style="color:${color};font-weight:600;text-transform:capitalize;">${escapeHtml(entry.status)}</span></summary><div style="color:var(--muted);margin-top:6px;">${escapeHtml(entry.detail)}</div><pre class="json-box">${escapeHtml(JSON.stringify(entry.payload, null, 2))}</pre>`;
+          list.appendChild(d);
+        });
+      }
+
+      function renderAll() { renderHeader(); renderCalendar(); renderBookings(); renderWebhookLog(); }
+
+      function switchTab(tab) {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+        document.querySelectorAll('.tab-body').forEach(p => p.classList.toggle('hidden', p.id !== `tab-${tab}`));
+        if (window.innerWidth <= 960) switchMobileView(tab);
+      }
+      function switchMobileView(view) {
+        document.querySelectorAll('.mobile-nav .btn').forEach(b => b.classList.toggle('active', b.dataset.mobileView === view));
+        document.getElementById('chatPane').classList.toggle('hidden', view !== 'chat');
+        document.getElementById('sidePane').classList.toggle('hidden', view === 'chat');
+        if (view !== 'chat') document.querySelectorAll('.tab-body').forEach(p => p.classList.toggle('hidden', p.id !== `tab-${view}`));
+      }
+
+      function openRescheduleModal(id) {
+        const b = visibleBookings().find(x => x.id === id); if (!b) return;
+        document.getElementById('rescheduleId').value = b.id;
+        document.getElementById('rescheduleInfo').textContent = `${b.id} — ${b.serviceName} with ${b.dentistName}`;
+        const dEl = document.getElementById('rescheduleDate'); dEl.min = toDateKey(new Date()); dEl.value = b.date;
+        const fill = () => {
+          const tEl = document.getElementById('rescheduleTime'); tEl.innerHTML = '';
+          const open = checkAvailability(dEl.value, b.serviceId, b.dentistId, b.id).filter(s => s.available);
+          if (!open.length) tEl.add(new Option('No open slots', ''));
+          else open.forEach(s => tEl.add(new Option(`${formatTime12(s.startTime)} – ${formatTime12(s.endTime)}`, s.startTime)));
+        };
+        dEl.onchange = fill; fill();
+        document.getElementById('rescheduleModal').classList.remove('hidden');
+      }
+
+      // ---------- Staff Admin Unlock ----------
+      const closeStaffModal = () => { document.getElementById('staffModal').classList.add('hidden'); document.getElementById('staffPinError').classList.add('hidden'); };
+      document.getElementById('staffAuthBtn').addEventListener('click', () => {
+        if (isAdmin) {
+          isAdmin = false; adminPin = ''; state.adminBookings = [];
+          switchTab('calendar'); renderAll();
+          return;
+        }
+        if (!serverMode) {
+          isAdmin = true; renderAll(); return;
+        }
+        document.getElementById('staffPinInput').value = '';
+        document.getElementById('staffModal').classList.remove('hidden');
+        document.getElementById('staffPinInput').focus();
+      });
+      document.getElementById('closeStaffBtn').addEventListener('click', closeStaffModal);
+      document.getElementById('cancelStaffBtn').addEventListener('click', closeStaffModal);
+      document.getElementById('staffLoginForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const pin = document.getElementById('staffPinInput').value.trim();
+        const r = await fetch('/api/admin/state', { headers: { 'X-Admin-Pin': pin } });
+        if (!r.ok) {
+          const err = document.getElementById('staffPinError');
+          err.textContent = 'Incorrect Staff PIN.'; err.classList.remove('hidden');
+          return;
+        }
+        const d = await r.json();
+        adminPin = pin; isAdmin = true;
+        state.adminBookings = d.bookings || [];
+        state.webhookLogs = d.webhookLogs || [];
+        if (d.clinicConfig) state.config = Object.assign({}, state.config, d.clinicConfig);
+        envWebhookLocked = Boolean(d.envWebhookLocked);
+        closeStaffModal();
+        renderAll();
+      });
+
+      // ---------- Wire Events ----------
+      document.getElementById('chatForm').addEventListener('submit', e => { e.preventDefault(); const i = document.getElementById('chatInput'); const v = i.value; i.value = ''; handleUserMessage(v); });
+      document.querySelectorAll('.starter-chip').forEach(b => b.addEventListener('click', () => handleUserMessage(b.textContent.trim())));
+      document.getElementById('emergencyQuickBtn').addEventListener('click', () => { if (window.innerWidth <= 960) switchMobileView('chat'); state.draft = null; handleUserMessage('I have an urgent dental emergency / severe toothache'); });
+      document.getElementById('resetChatBtn').addEventListener('click', () => { state.draft = null; chatEl.innerHTML = ''; document.getElementById('starterPrompts').classList.remove('hidden'); greet(); });
+      document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+      document.querySelectorAll('.mobile-nav .btn').forEach(b => b.addEventListener('click', () => switchMobileView(b.dataset.mobileView)));
+      document.getElementById('zapierStatusBtn').addEventListener('click', () => switchTab('zapier'));
+      document.getElementById('serviceSelect').addEventListener('change', e => { state.selectedServiceId = e.target.value; state.selectedSlot = null; document.getElementById('quickBookPanel').classList.add('hidden'); renderCalendar(); });
+      document.getElementById('dentistSelect').addEventListener('change', e => { state.selectedDentistId = e.target.value; state.selectedSlot = null; document.getElementById('quickBookPanel').classList.add('hidden'); renderCalendar(); });
+      document.getElementById('customDateInput').addEventListener('change', e => { if (e.target.value) { state.selectedDate = e.target.value; state.selectedSlot = null; document.getElementById('quickBookPanel').classList.add('hidden'); renderCalendar(); } });
+      document.getElementById('closeQuickBookBtn').addEventListener('click', () => { state.selectedSlot = null; document.getElementById('quickBookPanel').classList.add('hidden'); renderCalendar(); });
+      document.getElementById('quickBookForm').addEventListener('submit', async e => {
+        e.preventDefault(); if (!state.selectedSlot) return;
+        const res = await createBooking({
+          serviceId: state.selectedServiceId, dentistId: state.selectedSlot.dentistId, date: state.selectedDate, startTime: state.selectedSlot.startTime,
+          patientType: document.getElementById('qbPatientType').value, urgency: document.getElementById('qbUrgency').value,
+          patientName: document.getElementById('qbName').value, patientPhone: document.getElementById('qbPhone').value, patientEmail: document.getElementById('qbEmail').value,
+          reminderChannel: document.getElementById('qbReminder').value, insuranceProvider: document.getElementById('qbInsurance').value || 'Self-Pay',
+          insuranceMemberId: document.getElementById('qbInsuranceId').value, reasonForVisit: document.getElementById('qbReason').value, medicalAlerts: document.getElementById('qbAllergies').value || 'None reported'
+        });
+        if (res.ok) {
+          e.target.reset(); state.selectedSlot = null; document.getElementById('quickBookPanel').classList.add('hidden');
+          const b = res.booking;
+          appendMessage('agent', `<strong>Appointment Confirmed!</strong> (<code>${b.id}</code>) — ${escapeHtml(b.serviceName)} with ${escapeHtml(b.dentistName)} on ${formatDateHuman(b.date)} at ${formatTime12(b.startTime)}.`);
+        } else {
+          alert(res.error);
+        }
+      });
+      document.getElementById('bookingFilter').addEventListener('change', renderBookings);
+      document.getElementById('bookingDentistFilter').addEventListener('change', renderBookings);
+
+      document.getElementById('saveWebhookBtn').addEventListener('click', async () => {
+        const url = document.getElementById('zapierWebhookUrl').value.trim();
+        state.config.webhookUrl = url;
+        if (serverMode && isAdmin) {
+          await fetch('/api/admin/config', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Admin-Pin': adminPin }, body: JSON.stringify({ config: { webhookUrl: url } }) });
+          serverWebhookConfigured = Boolean(url);
+        } else { saveJSON('zda_config_v3', state.config); }
+        renderHeader();
+        document.getElementById('webhookFeedback').textContent = 'Saved.';
+      });
+
+      document.getElementById('testWebhookBtn').addEventListener('click', async () => {
+        const sample = buildZapierPayload('appointment.created', {
+          id: 'DEN-TEST', serviceName: 'Checkup & Scaling/Cleaning', serviceCategory: 'Preventive', duration: 45, estimatedFee: '$95',
+          dentistId: 'dr_sarah', dentistName: 'Dr. Sarah Ahmed, DDS', dentistSpecialty: 'General & Cosmetic',
+          date: nextOpenDay(state.config.openDays, 1), startTime: '11:00', endTime: '11:45', patientType: 'new', urgency: 'routine',
+          patientName: 'Zainab Tariq', patientPhone: '+92 300 5551234', patientEmail: 'zainab@example.com',
+          insuranceProvider: 'Jubilee Health', insuranceMemberId: 'JH-90210', reasonForVisit: 'Routine cleaning', medicalAlerts: 'None reported',
+          reminderChannel: 'whatsapp', prepInstructions: DENTAL_SERVICES[0].prep, status: 'confirmed'
+        }, { is_test: true });
+        if (serverMode && isAdmin) {
+          const r = await fetch('/api/admin/test-webhook', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Pin': adminPin }, body: JSON.stringify({ payload: sample, webhookUrl: document.getElementById('zapierWebhookUrl').value.trim() }) });
+          const d = await r.json();
+          await refreshAdminState(); renderWebhookLog();
+          document.getElementById('webhookFeedback').textContent = (d.webhook && d.webhook.detail) || 'Sent.';
+        }
+      });
+
+      document.getElementById('copySampleJsonBtn').addEventListener('click', async () => {
+        const sample = buildZapierPayload('appointment.created', {
+          id: 'DEN-2105', serviceName: 'Checkup & Scaling/Cleaning', serviceCategory: 'Preventive', duration: 45, estimatedFee: '$95',
+          dentistId: 'dr_sarah', dentistName: 'Dr. Sarah Ahmed, DDS', dentistSpecialty: 'General & Cosmetic',
+          date: nextOpenDay(state.config.openDays, 1), startTime: '11:00', endTime: '11:45', patientType: 'new', urgency: 'routine',
+          patientName: 'Zainab Tariq', patientPhone: '+92 300 5551234', patientEmail: 'zainab@example.com',
+          insuranceProvider: 'Jubilee Health', insuranceMemberId: 'JH-90210', reasonForVisit: 'Routine cleaning', medicalAlerts: 'Penicillin allergy',
+          reminderChannel: 'whatsapp', prepInstructions: DENTAL_SERVICES[0].prep, status: 'confirmed'
+        });
+        try { await navigator.clipboard.writeText(JSON.stringify(sample, null, 2)); document.getElementById('webhookFeedback').textContent = 'Copied!'; } catch (e) {}
+      });
+
+      document.getElementById('clearLogBtn').addEventListener('click', async () => {
+        if (serverMode && isAdmin) {
+          await fetch('/api/admin/logs', { method: 'DELETE', headers: { 'X-Admin-Pin': adminPin } });
+          await refreshAdminState();
+        } else { state.webhookLogs = []; saveJSON('zda_logs_v3', []); }
+        renderWebhookLog();
+      });
+
+      // Clinic Settings Modal
+      document.getElementById('openSettingsBtn').addEventListener('click', () => {
+        const s = document.getElementById('setStartHour'), e = document.getElementById('setEndHour'); s.innerHTML = ''; e.innerHTML = '';
+        for (let h = 7; h <= 22; h++) { s.add(new Option(formatTime12(`${pad2(h)}:00`), h)); e.add(new Option(formatTime12(`${pad2(h)}:00`), h)); }
+        document.getElementById('setClinicName').value = state.config.clinicName;
+        document.getElementById('setClinicPhone').value = state.config.clinicPhone;
+        document.getElementById('setClinicAddress').value = state.config.clinicAddress;
+        s.value = state.config.startHour; e.value = state.config.endHour; document.getElementById('setSlotStep').value = state.config.slotStep;
+        const box = document.getElementById('openDaysCheckboxes'); box.innerHTML = '';
+        ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach((lbl, idx) => {
+          const el = document.createElement('label'); el.style.cssText = 'display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;cursor:pointer;';
+          el.innerHTML = `<input type="checkbox" value="${idx}" ${state.config.openDays.includes(idx) ? 'checked' : ''} />${lbl}`;
+          box.appendChild(el);
+        });
+        document.getElementById('settingsModal').classList.remove('hidden');
+      });
+      const closeSettings = () => document.getElementById('settingsModal').classList.add('hidden');
+      document.getElementById('closeSettingsBtn').addEventListener('click', closeSettings);
+      document.getElementById('cancelSettingsBtn').addEventListener('click', closeSettings);
+      document.getElementById('settingsForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const sh = Number(document.getElementById('setStartHour').value), eh = Number(document.getElementById('setEndHour').value);
+        const days = [...document.querySelectorAll('#openDaysCheckboxes input:checked')].map(i => Number(i.value));
+        const nextCfg = {
+          clinicName: document.getElementById('setClinicName').value.trim() || DEFAULT_CONFIG.clinicName,
+          clinicPhone: document.getElementById('setClinicPhone').value.trim() || DEFAULT_CONFIG.clinicPhone,
+          clinicAddress: document.getElementById('setClinicAddress').value.trim() || DEFAULT_CONFIG.clinicAddress,
+          startHour: sh, endHour: eh > sh ? eh : sh + 1,
+          slotStep: Number(document.getElementById('setSlotStep').value),
+          openDays: days.length ? days : [1,2,3,4,5]
+        };
+        state.config = Object.assign({}, state.config, nextCfg);
+        if (serverMode && isAdmin) {
+          await fetch('/api/admin/config', { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Admin-Pin': adminPin }, body: JSON.stringify({ config: nextCfg }) });
+        } else { saveJSON('zda_config_v3', state.config); }
+        closeSettings(); renderAll();
+      });
+
+      const closeReschedule = () => document.getElementById('rescheduleModal').classList.add('hidden');
+      document.getElementById('closeRescheduleBtn').addEventListener('click', closeReschedule);
+      document.getElementById('cancelRescheduleBtn').addEventListener('click', closeReschedule);
+      document.getElementById('rescheduleForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const t = document.getElementById('rescheduleTime').value; if (!t) return;
+        await rescheduleBooking(document.getElementById('rescheduleId').value, document.getElementById('rescheduleDate').value, t);
+        closeReschedule();
+      });
+
+      function greet() {
+        appendMessage('agent', `Welcome to <strong>${escapeHtml(state.config.clinicName)}</strong>! Tell me what dental visit you need (checkup, cleaning, whitening, braces, kids visit, or <strong>emergency toothache</strong>) and I'll find an open slot for you.`);
+      }
+
+      async function boot() {
+        try {
+          const r = await fetch('/api/health');
+          if (r.ok) {
+            const h = await r.json();
+            serverMode = true;
+            serverWebhookConfigured = Boolean(h.serverWebhookConfigured);
+            envWebhookLocked = Boolean(h.envWebhookLocked);
+            if (h.clinicConfig) state.config = Object.assign({}, state.config, h.clinicConfig);
+            await refreshBusySlots();
+            if (new URLSearchParams(window.location.search).get('admin') === '1') {
+              document.getElementById('staffModal').classList.remove('hidden');
+            }
+          }
+        } catch (e) {}
+        renderAll();
+        greet();
+      }
+      boot();
+    })();
+  </script>
+</body>
+</html>
