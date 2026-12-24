@@ -1,10 +1,14 @@
 {
   "name": "dental-zapier-booking-agent",
-  "version": "1.0.0",
-  "description": "Dental clinic AI appointment booking agent wired to Zapier Catch Hooks",
+  "version": "2.0.0",
+  "description": "Branded Dental Hospital AI Booking Agent with QR Check-In, 1-Week Follow-Up Emails, and Zapier Webhooks",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
+  },
+  "dependencies": {
+    "nodemailer": "^6.9.16",
+    "qrcode": "^1.5.4"
   },
   "engines": {
     "node": ">=18.0.0"

@@ -3,13 +3,19 @@ services:
     name: dental-booking-agent
     runtime: node
     plan: free
-    buildCommand: ""
+    buildCommand: npm install
     startCommand: node server.js
     healthCheckPath: /api/health
     envVars:
       - key: ZAPIER_WEBHOOK_URL
         sync: false
       - key: ADMIN_PIN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: PUBLIC_BASE_URL
         sync: false
       - key: DATA_DIR
         value: /tmp/dental-data

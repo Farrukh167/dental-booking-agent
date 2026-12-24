@@ -1,52 +1,25 @@
-# Dental Clinic Booking Agent — Render / Railway Deployment
+# Dental Hospital AI Booking Agent — Cycle 2 (Render / Railway + Zapier)
 
-A production-ready, zero-dependency **AI Dental Receptionist** + multi-dentist booking calendar wired to **Webhooks by Zapier (`Catch Hook`)**.
+A branded **Dental Hospital AI Receptionist** with physical **QR Code Check-In (Direct to Chat)**, **Conversational AI Chat** (Gemini / OpenAI + smart built-in fallback), and **Automated 1-Week Doctor Follow-Up Emails**.
 
-## Key Security & Production Features
-- **Privacy-Safe Patient Mode (Default):** Public patients only see open/busy time slots (`GET /api/busy-slots`) — zero other patients' names, phone numbers, emails, or medical allergies are ever exposed.
-- **Staff Admin Panel (`ADMIN_PIN`):** Click **Staff** (or open `/?admin=1`) and enter your `ADMIN_PIN` to unlock the full Clinic Schedule, Clinic Settings, and Zapier Webhook Delivery Logs.
-- **Private Server-Side Zapier Relay:** `ZAPIER_WEBHOOK_URL` stays hidden on the server with zero browser CORS issues and server-side double-booking protection.
+## Cycle 2 Features
+- **Full Hospital Branding:** Customize Hospital Name, Tagline, Brand Color, Logo URL, Welcome Message, Currency (`PKR`, `$`, `AED`, etc.), Phone/WhatsApp, Address, and Hours right in **Staff → Branding**.
+- **Conversational Customer Chat (`/api/chat`):** Chats naturally with patients about treatments, doctors, fees, dental anxiety, and hospital location before booking. Set `GEMINI_API_KEY` or `OPENAI_API_KEY` on Render for full multi-language LLM chat (English, Roman Urdu, Urdu), or use the built-in smart assistant with zero API keys.
+- **Physical QR Code → Direct to Chat (`/api/qr`):** Staff can download print-ready **PNG/SVG** QR codes or click **Print Reception Poster** for an A4/A5 branded desk standee. Scanning opens `/?mode=chat&source=qr` straight into the hospital chat and tags `source: "qr_checkin"`.
+- **Automated 1-Week Post-Visit Follow-Up Email:** Every visit auto-schedules a 7-day check-in email letting the patient know their doctor wants to see their condition, with a 1-click rebooking link (`/?mode=chat&followup=DEN-XXXX`). Dispatches automatically via Zapier (`appointment.followup_due`) and/or direct SMTP (`SMTP_HOST/USER/PASS`), plus a **Send 1-Week Follow-Up Now** button for staff.
 
----
+## Render / Railway Environment Variables
+- `ADMIN_PIN` — Staff PIN (e.g., `4829`)
+- `ZAPIER_WEBHOOK_URL` — Zapier Catch Hook URL
+- `PUBLIC_BASE_URL` — *(Recommended)* Your live Render URL (e.g., `https://dental-booking-agent.onrender.com`) so QR codes and 1-week follow-up email links always use your exact public domain
+- `GEMINI_API_KEY` or `OPENAI_API_KEY` — *(Optional)* Enables full LLM chat (English + Roman Urdu/Urdu)
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` — *(Optional)* Sends 1-week follow-up emails directly from the server in addition to Zapier
 
-## Deploy on Render (Free Tier — Recommended)
-
-1. Push this folder to a new GitHub repository.
-2. Go to [dashboard.render.com](https://dashboard.render.com) → **New +** → **Blueprint** (auto-reads `render.yaml`) **or** **Web Service** → select your repo:
-   - **Runtime:** Node
-   - **Build Command:** *(leave empty)*
-   - **Start Command:** `node server.js`
-   - **Health Check Path:** `/api/health`
-3. Add Environment Variables:
-   - `ZAPIER_WEBHOOK_URL` = `https://hooks.zapier.com/hooks/catch/YOUR_ID/YOUR_HOOK/`
-   - `ADMIN_PIN` = a 4–8 digit staff PIN (e.g., `4829`)
-4. Click **Deploy**.
-   - Share `https://your-service.onrender.com` with patients.
-   - Open `https://your-service.onrender.com/?admin=1` (or click **Staff**) for clinic staff.
-
-*(Note: Free Render instances reset `/tmp/dental-data` when sleeping/redeploying. For permanent local JSON storage across restarts, add a Render Persistent Disk mounted at `/var/data` and set `DATA_DIR=/var/data`.)*
-
----
-
-## Deploy on Railway
-
-1. Push this folder to GitHub.
-2. Go to [railway.app](https://railway.app) → **New Project** → **Deploy from GitHub repo** (auto-detects `package.json` and runs `npm start`).
-3. In **Variables**, add:
-   - `ZAPIER_WEBHOOK_URL` = `https://hooks.zapier.com/hooks/catch/YOUR_ID/YOUR_HOOK/`
-   - `ADMIN_PIN` = your staff PIN
-4. *(Optional)* Attach a Railway **Volume** mounted at `/data` and set `DATA_DIR=/data`.
-5. In **Settings → Networking**, click **Generate Domain** to get your live HTTPS URL.
-
----
-
-## Connect Your Zapier Workflow
-
-1. Create a Zap with trigger **Webhooks by Zapier → Catch Hook** and copy the URL into `ZAPIER_WEBHOOK_URL`.
-2. Log in as **Staff** on your deployed app → open **Zapier & Log** → click **Send Dental Test Payload**.
-3. Click **Test trigger** in Zapier, then wire your actions:
-   - **Google Calendar → Create Detailed Event:** Summary → `calendar_summary`, Start/End → `start_iso` / `end_iso`, Attendees → `patient_email`, Description → `calendar_description`.
-   - **WhatsApp / Twilio SMS Confirmation:** To → `patient_phone`, Message → `sms_confirmation_text`.
-   - **24-Hour Reminder:** **Delay by Zapier → Delay Until** `reminder_24h_iso` → send SMS/WhatsApp/Email reminder.
-   - **Emergency Front-Desk Alert:** Filter where `urgency` equals `emergency` → send immediate Slack/WhatsApp/SMS to reception.
-   - **Patient Log (Google Sheets / Airtable):** `booking_id`, `patient_name`, `patient_type`, `patient_phone`, `dentist_name`, `service_name`, `insurance_provider`, `medical_alerts`.
+## Zapier Setup for 1-Week Follow-Up Emails
+In your Zap (triggered by the same **Catch Hook** URL):
+- **Path 1 (`event` = `appointment.created`):** Create Google Calendar event (`calendar_summary`, `start_iso`, `end_iso`, `patient_email`, `calendar_description`).
+- **Path 2 (`event` = `appointment.followup_due`):** **Gmail → Send Email**:
+  - **To:** `patient_email`
+  - **Subject:** `followup_email_subject`
+  - **Body (Plain or HTML):** `followup_email_body` (or `followup_email_html`)
+- **Path 3 (`urgency` = `emergency`):** Instant Slack/WhatsApp/SMS alert to reception.
