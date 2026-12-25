@@ -73,6 +73,23 @@ const DEFAULT_CLINIC_CONFIG = {
     '{{clinic_name}}',
     '{{clinic_address}}'
   ].join('\n'),
+  googleReviewUrl: '',
+  reviewEnabled: true,
+  reviewDelayHours: 2,
+  reviewSubjectTemplate: 'How was your visit at {{clinic_name}}? Share a quick Google Review',
+  reviewBodyTemplate: [
+    'Dear {{patient_name}},',
+    '',
+    'Thank you for visiting {{clinic_name}} today for your {{service_name}} with {{dentist_name}}.',
+    'If you had a positive experience, we would truly appreciate a quick 30-second Google review — it helps other patients in our community find trusted dental care:',
+    '{{google_review_url}}',
+    '',
+    'If you have any questions or discomfort after your visit, please call or WhatsApp us directly at {{clinic_phone}} so we can help right away.',
+    '',
+    'Warm regards,',
+    '{{clinic_name}} Team'
+  ].join('\n'),
+  reviewSmsTemplate: 'Hi {{patient_name}}, thank you for visiting {{clinic_name}}! If {{dentist_name}} took great care of your smile, a quick Google review means a lot to us: {{google_review_url}}',
   publicBaseUrl: '',
   webhookUrl: ''
 };
@@ -101,6 +118,7 @@ function buildTenantRecord(slug, input = {}) {
   if (input.currency) cfg.currency = input.currency;
   if (input.clinicPhone !== undefined) cfg.clinicPhone = input.clinicPhone;
   if (input.clinicAddress !== undefined) cfg.clinicAddress = input.clinicAddress;
+  if (input.googleReviewUrl !== undefined) cfg.googleReviewUrl = input.googleReviewUrl;
   if (input.webhookUrl !== undefined) cfg.webhookUrl = input.webhookUrl;
 
   const now = new Date().toISOString();
@@ -256,6 +274,7 @@ async function listTenantsWithStats() {
         activeBookings: mine.filter(b => b.status !== 'cancelled').length,
         qrBookings: mine.filter(b => b.source === 'qr_checkin').length,
         followupsSent: mine.filter(b => b.followupStatus === 'sent').length,
+        reviewsSent: mine.filter(b => b.reviewStatus === 'sent').length,
         emergencies: mine.filter(b => b.urgency === 'emergency' && b.status !== 'cancelled').length
       }
     });

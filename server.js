@@ -326,6 +326,119 @@ async function runDueFollowupsSweep(baseUrl, onlySlug = null) {
   return { processed };
 }
 
+// ---------- Automated Post-Visit Google Review Request System ----------
+function computeReviewDueIso(dateKey, endTime, delayHours) {
+  const [y, m, d] = String(dateKey).split('-').map(Number);
+  const [hh, mm] = String(endTime || '17:00').split(':').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d, hh, mm, 0));
+  dt.setUTCHours(dt.getUTCHours() + Math.max(0, Number(delayHours) || 2));
+  return dt.toISOString();
+}
+
+function buildReviewContent(booking, tenant) {
+  const cfg = tenant.config;
+  const delayHours = Math.max(0, Number(cfg.reviewDelayHours) || 2);
+  const dueIso = booking.reviewDueIso || computeReviewDueIso(booking.date, booking.endTime, delayHours);
+  const reviewUrl = String(cfg.googleReviewUrl || '').trim();
+
+  const vars = {
+    patient_name: booking.patientName || 'Valued Patient',
+    dentist_name: booking.dentistName || 'Your Dentist',
+    service_name: booking.serviceName || 'dental visit',
+    visit_date: booking.date || '',
+    clinic_name: cfg.clinicName,
+    clinic_phone: cfg.clinicPhone,
+    clinic_address: cfg.clinicAddress,
+    google_review_url: reviewUrl || '(Set Google Review URL in Hospital Branding)'
+  };
+
+  const applyTpl = tpl => String(tpl || '').replace(/\{\{(\w+)\}\}/g, (_, k) => vars[k] !== undefined ? vars[k] : '');
+  const subject = applyTpl(cfg.reviewSubjectTemplate || db.DEFAULT_CLINIC_CONFIG.reviewSubjectTemplate);
+  const textBody = applyTpl(cfg.reviewBodyTemplate || db.DEFAULT_CLINIC_CONFIG.reviewBodyTemplate);
+  const smsText = applyTpl(cfg.reviewSmsTemplate || db.DEFAULT_CLINIC_CONFIG.reviewSmsTemplate);
+  const brandColor = /^#[0-9a-fA-F]{6}$/.test(cfg.brandColor || '') ? cfg.brandColor : '#0f766e';
+
+  const htmlBody = `<!DOCTYPE html>
+<html><body style="margin:0;padding:24px;background:#f6f8f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#13201d;">
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #dce4e1;border-radius:12px;overflow:hidden;">
+    <div style="background:${brandColor};color:#ffffff;padding:20px 24px;">
+      <h1 style="margin:0;font-size:18px;font-weight:600;">${escapeHtml(cfg.clinicName)}</h1>
+      <p style="margin:4px 0 0;font-size:13px;opacity:0.9;">${escapeHtml(cfg.tagline || '')}</p>
+    </div>
+    <div style="padding:24px;font-size:14px;line-height:1.6;">
+      ${textBody.split('\n').map(line => line.trim() ? `<p style="margin:0 0 12px;">${escapeHtml(line)}</p>` : '').join('')}
+      ${reviewUrl ? `<div style="margin:22px 0;"><a href="${escapeHtml(reviewUrl)}" style="display:inline-block;background:${brandColor};color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600;font-size:14px;">Leave a Google Review ★</a></div>` : ''}
+      <p style="margin:0;font-size:12px;color:#566863;">${escapeHtml(cfg.clinicPhone)} · ${escapeHtml(cfg.clinicAddress)}</p>
+    </div>
+  </div>
+</body></html>`;
+
+  return { dueIso, reviewUrl, subject, textBody, smsText, htmlBody };
+}
+
+async function dispatchReviewForBooking(tenant, booking) {
+  const cfg = tenant.config;
+  const rev = buildReviewContent(booking, tenant);
+  const smtpResult = await sendDirectSmtpEmail({
+    to: booking.patientEmail,
+    subject: rev.subject,
+    text: rev.textBody,
+    html: rev.htmlBody,
+    clinicName: cfg.clinicName
+  });
+
+  const zapPayload = {
+    event: 'appointment.review_requested',
+    clinic_slug: tenant.slug,
+    booking_id: booking.id,
+    clinic_name: cfg.clinicName,
+    clinic_phone: cfg.clinicPhone,
+    dentist_name: booking.dentistName,
+    service_name: booking.serviceName,
+    visit_date: booking.date,
+    patient_name: booking.patientName,
+    patient_email: booking.patientEmail,
+    patient_phone: booking.patientPhone,
+    google_review_url: rev.reviewUrl,
+    review_sms_text: rev.smsText,
+    review_email_subject: rev.subject,
+    review_email_body: rev.textBody,
+    review_email_html: rev.htmlBody,
+    smtp_sent: smtpResult.sent,
+    sent_at: new Date().toISOString()
+  };
+
+  const webhook = await forwardToZapier(tenant, 'appointment.review_requested', zapPayload);
+  return { smtpResult, webhook, review: rev };
+}
+
+async function runDueReviewsSweep(onlySlug = null) {
+  const nowIso = new Date().toISOString();
+  const tenants = onlySlug ? [await db.getTenant(onlySlug)].filter(Boolean) : await db.listTenants();
+  let processed = 0;
+
+  for (const tenant of tenants) {
+    if (!tenant.active || tenant.config.reviewEnabled === false) continue;
+    if (!String(tenant.config.googleReviewUrl || '').trim()) continue;
+    const bookings = await db.listBookings(tenant.slug);
+    for (const b of bookings) {
+      if (b.status === 'cancelled' || b.reviewStatus !== 'scheduled') continue;
+      const due = b.reviewDueIso || computeReviewDueIso(b.date, b.endTime, tenant.config.reviewDelayHours);
+      if (due <= nowIso) {
+        const res = await dispatchReviewForBooking(tenant, b);
+        b.reviewStatus = 'sent';
+        b.reviewSentAt = new Date().toISOString();
+        b.reviewDeliveryNote = res.smtpResult.sent
+          ? `Sent via SMTP & Zapier (${res.webhook.status})`
+          : `Dispatched to Zapier (${res.webhook.status})`;
+        await db.updateBookingRecord(tenant.slug, b.id, b);
+        processed++;
+      }
+    }
+  }
+  return { processed };
+}
+
 // ---------- Conversational AI Chat (Per-Tenant Branded Prompt) ----------
 function formatPriceForPrompt(svc, currency) {
   if (!svc.price || Number(svc.price) === 0) return 'Complimentary';
@@ -345,15 +458,17 @@ function buildHospitalSystemPrompt(tenant) {
     `- Phone: ${cfg.clinicPhone} | WhatsApp: ${cfg.clinicWhatsapp || cfg.clinicPhone}`,
     `- Address: ${cfg.clinicAddress}${cfg.mapsUrl ? ' | Maps: ' + cfg.mapsUrl : ''}`,
     `- Hours: ${openDaysStr}, ${cfg.startHour}:00 to ${cfg.endHour}:00`,
+    cfg.googleReviewUrl ? `- Google Review Link: ${cfg.googleReviewUrl}` : '',
     `Dentists:\n${dentistsList}`,
     `Treatments:\n${servicesList}`,
     `Guidelines:`,
     `- Represent ${cfg.clinicName} warmly. Match the patient's language (English, Roman Urdu, or Urdu).`,
     `- Keep answers helpful and concise (2-4 sentences).`,
     `- If the patient mentions severe facial swelling, high fever, or trouble breathing/swallowing, advise immediate Emergency Room care FIRST.`,
+    `- When a patient expresses thanks, shares a positive visit experience, or says they feel better, warmly ask them to leave a quick Google Review${cfg.googleReviewUrl ? ' using ' + cfg.googleReviewUrl : ''}.`,
     `- Encourage booking an appointment naturally without inventing slot availability.`,
     `Return ONLY valid JSON: {"reply":"<your response>","quickReplies":["<short chip 1>","<short chip 2>"]}`
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 async function callLlmChat(tenant, messages) {
@@ -602,6 +717,12 @@ const server = http.createServer(async (req, res) => {
       const fu = buildFollowupContent(booking, tenant, baseUrl);
       booking.followupRebookUrl = fu.rebookUrl;
 
+      const enableReview = tenant.config.reviewEnabled !== false && Boolean(String(tenant.config.googleReviewUrl || '').trim());
+      const rev = buildReviewContent(booking, tenant);
+      booking.reviewDueIso = rev.dueIso;
+      booking.reviewStatus = enableReview ? 'scheduled' : 'disabled';
+      booking.reviewSentAt = null;
+
       await db.createBookingRecord(tenant.slug, booking);
 
       const enrichedPayload = Object.assign({}, body.zapierPayload || booking, {
@@ -612,7 +733,12 @@ const server = http.createServer(async (req, res) => {
         followup_7d_iso: fu.dueIso,
         followup_rebook_url: fu.rebookUrl,
         followup_email_subject: fu.subject,
-        followup_email_body: fu.textBody
+        followup_email_body: fu.textBody,
+        google_review_url: rev.reviewUrl,
+        review_due_iso: rev.dueIso,
+        review_sms_text: rev.smsText,
+        review_email_subject: rev.subject,
+        review_email_body: rev.textBody
       });
 
       const webhook = await forwardToZapier(tenant, 'appointment.created', enrichedPayload);
@@ -632,6 +758,7 @@ const server = http.createServer(async (req, res) => {
       }
       target.status = 'cancelled';
       target.followupStatus = 'cancelled';
+      target.reviewStatus = 'cancelled';
       await db.updateBookingRecord(tenant.slug, target.id, target);
       const webhook = await forwardToZapier(tenant, 'appointment.cancelled', body.zapierPayload || target);
       return sendJson(res, 200, { ok: true, booking: target, webhook });
@@ -684,6 +811,26 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, processed: result.processed });
       }
 
+      if (req.method === 'POST' && /^\/admin\/bookings\/[^/]+\/send-review$/.test(subPath)) {
+        const bookingId = decodeURIComponent(subPath.split('/')[3] || '').toUpperCase();
+        const bookings = await db.listBookings(tenant.slug);
+        const target = bookings.find(b => b.id.toUpperCase() === bookingId);
+        if (!target) return sendJson(res, 404, { ok: false, error: `Booking ${bookingId} not found.` });
+        const resRev = await dispatchReviewForBooking(tenant, target);
+        target.reviewStatus = 'sent';
+        target.reviewSentAt = new Date().toISOString();
+        target.reviewDeliveryNote = resRev.smtpResult.sent
+          ? `Sent via SMTP & Zapier (${resRev.webhook.status})`
+          : `Sent to Zapier (${resRev.webhook.status})`;
+        await db.updateBookingRecord(tenant.slug, target.id, target);
+        return sendJson(res, 200, { ok: true, booking: target, smtp: resRev.smtpResult, webhook: resRev.webhook });
+      }
+
+      if (req.method === 'POST' && subPath === '/admin/run-reviews') {
+        const result = await runDueReviewsSweep(tenant.slug);
+        return sendJson(res, 200, { ok: true, processed: result.processed });
+      }
+
       if (req.method === 'PATCH' && subPath.startsWith('/admin/bookings/')) {
         const bookingId = decodeURIComponent(subPath.split('/').pop() || '').toUpperCase();
         const body = await readJsonBody(req);
@@ -694,6 +841,7 @@ const server = http.createServer(async (req, res) => {
         if (body.action === 'cancel') {
           target.status = 'cancelled';
           target.followupStatus = 'cancelled';
+          target.reviewStatus = 'cancelled';
           await db.updateBookingRecord(tenant.slug, target.id, target);
           const webhook = await forwardToZapier(tenant, 'appointment.cancelled', body.zapierPayload || target);
           return sendJson(res, 200, { ok: true, booking: target, webhook });
@@ -709,6 +857,9 @@ const server = http.createServer(async (req, res) => {
           target.status = 'rescheduled';
           if (target.followupStatus === 'scheduled') {
             target.followupDueDate = addDaysToDateKey(body.date, Number(tenant.config.followupDays) || 7);
+          }
+          if (target.reviewStatus === 'scheduled') {
+            target.reviewDueIso = computeReviewDueIso(body.date, body.endTime, tenant.config.reviewDelayHours);
           }
           await db.updateBookingRecord(tenant.slug, target.id, target);
           const webhook = await forwardToZapier(tenant, 'appointment.rescheduled', body.zapierPayload || target);
@@ -752,8 +903,12 @@ async function startServer() {
     console.log(`Multi-Tenant Dental SaaS listening on http://${HOST}:${PORT}`);
     console.log(`Storage: ${db.getStorageMode()} | AI Chat: ${getAiProvider()} | SMTP: ${isSmtpConfigured() ? 'enabled' : 'via Zapier'}`);
   });
-  setTimeout(() => runDueFollowupsSweep(inferBaseUrl(null, null)).catch(() => {}), 10000).unref();
-  setInterval(() => runDueFollowupsSweep(inferBaseUrl(null, null)).catch(() => {}), 15 * 60 * 1000).unref();
+  const runSweeps = () => {
+    runDueFollowupsSweep(inferBaseUrl(null, null)).catch(() => {});
+    runDueReviewsSweep(null).catch(() => {});
+  };
+  setTimeout(runSweeps, 10000).unref();
+  setInterval(runSweeps, 15 * 60 * 1000).unref();
 }
 
 if (require.main === module) {
@@ -763,4 +918,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, db, buildFollowupContent, runDueFollowupsSweep, hasSlotConflict };
+module.exports = { server, db, buildFollowupContent, buildReviewContent, runDueFollowupsSweep, runDueReviewsSweep, hasSlotConflict };

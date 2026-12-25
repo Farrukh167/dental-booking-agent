@@ -225,6 +225,10 @@
           </div>
         </div>
         <div>
+          <label class="field-label" for="hGoogleReview">Google Review Link (e.g., https://g.page/r/.../review)</label>
+          <input id="hGoogleReview" class="input" type="url" placeholder="https://g.page/r/YOUR_PLACE_ID/review" style="font-family:var(--font-mono);font-size:12px;" />
+        </div>
+        <div>
           <label class="field-label" for="hWebhook">Dedicated Zapier Catch Hook URL (optional — blank uses Master Zapier URL)</label>
           <input id="hWebhook" class="input" type="url" placeholder="https://hooks.zapier.com/hooks/catch/..." style="font-family:var(--font-mono);font-size:12px;" />
         </div>
@@ -351,12 +355,13 @@
               <div><strong>${t.stats?.activeBookings || 0}</strong><span>Active</span></div>
               <div><strong>${t.stats?.qrBookings || 0}</strong><span>QR Scans</span></div>
               <div><strong>${t.stats?.followupsSent || 0}</strong><span>1w Sent</span></div>
-              <div><strong>${t.dentists?.length || 0}</strong><span>Doctors</span></div>
+              <div><strong>${t.stats?.reviewsSent || 0}</strong><span>Reviews ★</span></div>
             </div>
 
             <div style="font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:10px;">
               <span>PIN: <code>${escapeHtml(t.adminPin)}</code></span>
               <span>Currency: <strong>${escapeHtml(t.config.currency || 'PKR')}</strong></span>
+              <span>Google Review: <strong>${t.config.googleReviewUrl ? 'Set ★' : 'Not set'}</strong></span>
               <span>Webhook: <strong>${t.config.webhookUrl ? 'Dedicated' : (d.masterWebhookConfigured ? 'Master' : 'Demo')}</strong></span>
             </div>
 
@@ -420,6 +425,7 @@
           document.getElementById('hCurrency').value = t.config.currency || 'PKR';
           document.getElementById('hPhone').value = t.config.clinicPhone || '';
           document.getElementById('hAddress').value = t.config.clinicAddress || '';
+          document.getElementById('hGoogleReview').value = t.config.googleReviewUrl || '';
           document.getElementById('hWebhook').value = t.config.webhookUrl || '';
         } else {
           document.getElementById('hospitalModalTitle').textContent = 'Add New Dental Hospital';
@@ -478,6 +484,7 @@
             currency: document.getElementById('hCurrency').value,
             clinicPhone: document.getElementById('hPhone').value.trim(),
             clinicAddress: document.getElementById('hAddress').value.trim(),
+            googleReviewUrl: document.getElementById('hGoogleReview').value.trim(),
             webhookUrl: document.getElementById('hWebhook').value.trim()
           }
         };

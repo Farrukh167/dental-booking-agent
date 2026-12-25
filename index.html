@@ -447,6 +447,7 @@
             <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
               <button id="testWebhookBtn" type="button" class="btn">Test Booking Webhook</button>
               <button id="testFollowupWebhookBtn" type="button" class="btn">Test 1-Week Follow-Up</button>
+              <button id="testReviewWebhookBtn" type="button" class="btn">Test Google Review ★</button>
               <span id="webhookFeedback" style="font-size:12px;color:var(--muted);"></span>
             </div>
           </div>
@@ -595,6 +596,24 @@
           <div>
             <label class="field-label" for="setFollowupBody">Email Body Template</label>
             <textarea id="setFollowupBody" class="input" rows="3" style="font-size:11.5px;"></textarea>
+          </div>
+        </div>
+
+        <!-- Google Review Request Config -->
+        <div class="card" style="gap:8px;">
+          <strong style="font-size:12px;">Google Review Request Settings ★</strong>
+          <div>
+            <label class="field-label" for="setGoogleReviewUrl">Hospital Google Review Link (from Google Business Profile)</label>
+            <input id="setGoogleReviewUrl" class="input" type="url" placeholder="https://g.page/r/YOUR_PLACE_ID/review" style="font-family:var(--font-mono);font-size:12px;" />
+          </div>
+          <div class="field-grid">
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+              <input id="setReviewEnabled" type="checkbox" /> Auto-request review after visits
+            </label>
+            <div>
+              <label class="field-label" for="setReviewDelayHours">Hours After Visit Ends</label>
+              <input id="setReviewDelayHours" class="input" type="number" min="0" max="72" value="2" />
+            </div>
           </div>
         </div>
 
@@ -1070,6 +1089,12 @@
         } catch (e) { return false; }
       }
 
+      function buildReviewCtaHtml() {
+        const url = String(state.config.googleReviewUrl || '').trim();
+        if (!url || !/^https?:\/\//i.test(url)) return '';
+        return `<div style="margin-top:8px;"><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="display:inline-flex;">★ Leave a Google Review</a></div>`;
+      }
+
       async function handleUserMessage(raw) {
         const text = raw.trim(); if (!text) return;
         document.getElementById('starterPrompts').classList.add('hidden');
@@ -1095,16 +1120,32 @@
             const fuNote = b.followupStatus === 'scheduled'
               ? `<br><small style="color:var(--muted);">1-Week Check-In: We'll email you on <strong>${b.followupDueDate}</strong> so ${escapeHtml(b.dentistName)} can check on your condition.</small>`
               : '';
+            const revAsk = state.config.googleReviewUrl
+              ? `<br><small style="color:var(--muted);">Visited us before or happy with our booking experience? We'd truly appreciate a quick Google review!</small>${buildReviewCtaHtml()}`
+              : '';
             appendMessage('agent',
               `<strong>Appointment Confirmed at ${escapeHtml(state.config.clinicName)}!</strong> (<code>${b.id}</code>)<br>` +
               `${escapeHtml(b.serviceName)} with ${escapeHtml(b.dentistName)}<br>` +
-              `${formatDateHuman(b.date)} · ${formatTime12(b.startTime)} – ${formatTime12(b.endTime)}${fuNote}`,
+              `${formatDateHuman(b.date)} · ${formatTime12(b.startTime)} – ${formatTime12(b.endTime)}${fuNote}${revAsk}`,
               { tools: [{ name: 'book_dental_visit', result: b.id }, { name: 'schedule_7d_followup', result: b.followupDueDate || 'scheduled' }] }
             );
             return;
           } else if (/^(no|change|edit|cancel)\b/i.test(lower)) {
             state.draft.awaitingConfirm = false; appendMessage('agent', 'Sure — tell me what you would like to change.'); return;
           }
+        }
+
+        // Patient expresses gratitude, says they feel better, or asks to leave a Google Review
+        if (/\b(google\s*review|leave\s*a?\s*review|write\s*a?\s*review|feedback|rate\s*us|thank\s*you|thanks|shukriya|feeling\s*(great|better|good|fine)|healed\s*well|great\s*(service|doctor|experience))\b/i.test(lower) && (!state.draft || !state.draft.startTime)) {
+          const url = String(state.config.googleReviewUrl || '').trim();
+          const replyHtml = url
+            ? `Thank you so much for your kind words! Hearing from happy patients means the world to our team at <strong>${escapeHtml(state.config.clinicName)}</strong>.<br><br>Would you mind taking 30 seconds to share your experience in a <strong>Google Review</strong>? It helps other families find trusted dental care:${buildReviewCtaHtml()}`
+            : `Thank you so much for your kind words! We're so glad you had a great experience at <strong>${escapeHtml(state.config.clinicName)}</strong>. Search <strong>"${escapeHtml(state.config.clinicName)}"</strong> on Google Maps to leave us a quick review!`;
+          appendMessage('agent', replyHtml, {
+            tools: [{ name: 'request_google_review', result: url ? 'link_shared' : 'hospital_name' }],
+            chips: [{ label: 'Book Next Visit', value: 'Book a checkup & cleaning' }]
+          });
+          return;
         }
 
         if (!state.draft) {
@@ -1405,6 +1446,9 @@
           const fuText = b.followupStatus === 'sent'
             ? `1-Week Follow-Up Sent${b.followupDeliveryNote ? ' (' + b.followupDeliveryNote + ')' : ''}`
             : (b.followupStatus === 'scheduled' ? `1-Week Follow-Up Email: ${b.followupDueDate || 'Scheduled'}` : '');
+          const revText = b.reviewStatus === 'sent'
+            ? `Google Review Sent ★${b.reviewDeliveryNote ? ' (' + b.reviewDeliveryNote + ')' : ''}`
+            : (b.reviewStatus === 'scheduled' ? 'Google Review: Auto-scheduled after visit' : '');
           const card = document.createElement('div'); card.className = 'card';
           card.innerHTML = `
             <div class="row-between">
@@ -1414,8 +1458,8 @@
             <div style="font-weight:500;">${escapeHtml(b.serviceName)} (${b.duration}m)</div>
             <div style="font-size:12px;color:var(--muted);">${escapeHtml(b.dentistName)} · ${escapeHtml(b.patientName)} (${b.patientType}) · ${escapeHtml(b.patientPhone)}</div>
             ${b.medicalAlerts && b.medicalAlerts !== 'None reported' ? `<div style="font-size:12px;color:var(--warning);">Medical Alert: ${escapeHtml(b.medicalAlerts)}</div>` : ''}
-            ${fuText ? `<div><span class="badge-fu ${b.followupStatus === 'sent' ? 'sent' : ''}">${escapeHtml(fuText)}</span></div>` : ''}
-            ${b.status !== 'cancelled' ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">${isAdmin && serverMode ? `<button data-followup="${b.id}" class="btn" type="button">Send 1-Week Follow-Up Now</button>` : ''}${isAdmin || !serverMode ? `<button data-reschedule="${b.id}" class="btn" type="button">Reschedule</button>` : ''}<button data-cancel="${b.id}" class="btn btn-danger" type="button">Cancel</button></div>` : ''}
+            ${(fuText || revText) ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">${fuText ? `<span class="badge-fu ${b.followupStatus === 'sent' ? 'sent' : ''}">${escapeHtml(fuText)}</span>` : ''}${revText ? `<span class="badge-fu ${b.reviewStatus === 'sent' ? 'sent' : ''}">${escapeHtml(revText)}</span>` : ''}</div>` : ''}
+            ${b.status !== 'cancelled' ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">${isAdmin && serverMode ? `<button data-review="${b.id}" class="btn" type="button">Ask for Google Review ★</button><button data-followup="${b.id}" class="btn" type="button">Send 1-Week Follow-Up</button>` : ''}${isAdmin || !serverMode ? `<button data-reschedule="${b.id}" class="btn" type="button">Reschedule</button>` : ''}<button data-cancel="${b.id}" class="btn btn-danger" type="button">Cancel</button></div>` : ''}
           `;
           list.appendChild(card);
         });
@@ -1426,6 +1470,12 @@
           const r = await fetch(`${apiBase}/admin/bookings/${encodeURIComponent(btn.dataset.followup)}/send-followup`, { method: 'POST', headers: { 'X-Admin-Pin': adminPin } });
           if (r.ok) { await refreshAdminState(); renderAll(); }
           else { btn.disabled = false; btn.textContent = 'Retry Follow-Up'; }
+        }));
+        list.querySelectorAll('[data-review]').forEach(btn => btn.addEventListener('click', async () => {
+          btn.disabled = true; btn.textContent = 'Sending...';
+          const r = await fetch(`${apiBase}/admin/bookings/${encodeURIComponent(btn.dataset.review)}/send-review`, { method: 'POST', headers: { 'X-Admin-Pin': adminPin } });
+          if (r.ok) { await refreshAdminState(); renderAll(); }
+          else { btn.disabled = false; btn.textContent = 'Retry Review'; }
         }));
       }
 
@@ -1614,6 +1664,26 @@
         }
       });
 
+      document.getElementById('testReviewWebhookBtn').addEventListener('click', async () => {
+        const doc = getDentist(state.dentists[0]?.id);
+        const revUrl = state.config.googleReviewUrl || 'https://g.page/r/YOUR_PLACE_ID/review';
+        const sample = {
+          event: 'appointment.review_requested', clinic_slug: tenantSlug, booking_id: 'DEN-TEST-REV',
+          clinic_name: state.config.clinicName, dentist_name: doc.name, service_name: getServices()[0].name,
+          patient_name: 'Zainab Tariq', patient_email: 'zainab@example.com', patient_phone: '+92 300 5551234',
+          google_review_url: revUrl,
+          review_sms_text: `Hi Zainab Tariq, thank you for visiting ${state.config.clinicName}! If ${doc.name} took great care of your smile, a quick Google review means a lot to us: ${revUrl}`,
+          review_email_subject: `How was your visit at ${state.config.clinicName}? Share a quick Google Review`,
+          review_email_body: `Dear Zainab Tariq,\n\nThank you for visiting ${state.config.clinicName}! Share a quick 30-second Google review here: ${revUrl}`,
+          is_test: true
+        };
+        if (serverMode && isAdmin) {
+          const r = await fetch(`${apiBase}/admin/test-webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Pin': adminPin }, body: JSON.stringify({ event: 'appointment.review_requested', payload: sample, webhookUrl: document.getElementById('zapierWebhookUrl').value.trim() }) });
+          const d = await r.json(); await refreshAdminState(); renderWebhookLog();
+          document.getElementById('webhookFeedback').textContent = (d.webhook && d.webhook.detail) || 'Sent Google Review test.';
+        }
+      });
+
       document.getElementById('clearLogBtn').addEventListener('click', async () => {
         if (serverMode && isAdmin) { await fetch(`${apiBase}/admin/logs`, { method: 'DELETE', headers: { 'X-Admin-Pin': adminPin } }); await refreshAdminState(); }
         renderWebhookLog();
@@ -1641,6 +1711,9 @@
         document.getElementById('setFollowupDays').value = cfg.followupDays || 7;
         document.getElementById('setFollowupSubject').value = cfg.followupSubjectTemplate || DEFAULT_CONFIG.followupSubjectTemplate;
         document.getElementById('setFollowupBody').value = cfg.followupBodyTemplate || DEFAULT_CONFIG.followupBodyTemplate;
+        document.getElementById('setGoogleReviewUrl').value = cfg.googleReviewUrl || '';
+        document.getElementById('setReviewEnabled').checked = cfg.reviewEnabled !== false;
+        document.getElementById('setReviewDelayHours').value = cfg.reviewDelayHours !== undefined ? cfg.reviewDelayHours : 2;
 
         const presets = document.getElementById('colorPresets'); presets.innerHTML = '';
         BRAND_PRESETS.forEach(hex => {
@@ -1685,7 +1758,10 @@
           followupEnabled: document.getElementById('setFollowupEnabled').checked,
           followupDays: Math.max(1, Number(document.getElementById('setFollowupDays').value) || 7),
           followupSubjectTemplate: document.getElementById('setFollowupSubject').value.trim(),
-          followupBodyTemplate: document.getElementById('setFollowupBody').value.trim()
+          followupBodyTemplate: document.getElementById('setFollowupBody').value.trim(),
+          googleReviewUrl: document.getElementById('setGoogleReviewUrl').value.trim(),
+          reviewEnabled: document.getElementById('setReviewEnabled').checked,
+          reviewDelayHours: Math.max(0, Number(document.getElementById('setReviewDelayHours').value) || 2)
         };
 
         const nextServices = [...document.querySelectorAll('#servicesEditorList .svc-row')].map(r => ({
@@ -1740,7 +1816,7 @@
               const d1 = nextOpenDay(state.config.openDays, 0), d2 = nextOpenDay(state.config.openDays, 1);
               appendMessage('agent',
                 `Welcome back${c.firstName ? ', <strong>' + escapeHtml(c.firstName) + '</strong>' : ''}! <strong>${escapeHtml(c.dentistName)}</strong> at <strong>${escapeHtml(state.config.clinicName)}</strong> would like to check on your condition after your <strong>${escapeHtml(c.serviceName)}</strong> visit (${escapeHtml(c.previousDate)}). Pick a day for your follow-up:`,
-                { chips: [{ label: formatDateHuman(d1), value: d1 }, { label: formatDateHuman(d2), value: d2 }, { label: 'I have pain / discomfort', value: 'I have a toothache' }] }
+                { chips: [{ label: formatDateHuman(d1), value: d1 }, { label: formatDateHuman(d2), value: d2 }, { label: 'Feeling great — Leave a Google Review ★', value: 'I am feeling great, I want to leave a Google review' }, { label: 'I have pain / discomfort', value: 'I have a toothache' }] }
               );
               return;
             }
