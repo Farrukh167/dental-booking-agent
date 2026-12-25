@@ -1,25 +1,21 @@
-# Dental Hospital AI Booking Agent — Cycle 2 (Render / Railway + Zapier)
+# Multi-Tenant Dental Hospital AI Booking SaaS (Cycle 3)
 
-A branded **Dental Hospital AI Receptionist** with physical **QR Code Check-In (Direct to Chat)**, **Conversational AI Chat** (Gemini / OpenAI + smart built-in fallback), and **Automated 1-Week Doctor Follow-Up Emails**.
+Sell the same AI Dental Booking Agent to **unlimited dental hospitals** from **one single Render / Railway deployment**.
 
-## Cycle 2 Features
-- **Full Hospital Branding:** Customize Hospital Name, Tagline, Brand Color, Logo URL, Welcome Message, Currency (`PKR`, `$`, `AED`, etc.), Phone/WhatsApp, Address, and Hours right in **Staff → Branding**.
-- **Conversational Customer Chat (`/api/chat`):** Chats naturally with patients about treatments, doctors, fees, dental anxiety, and hospital location before booking. Set `GEMINI_API_KEY` or `OPENAI_API_KEY` on Render for full multi-language LLM chat (English, Roman Urdu, Urdu), or use the built-in smart assistant with zero API keys.
-- **Physical QR Code → Direct to Chat (`/api/qr`):** Staff can download print-ready **PNG/SVG** QR codes or click **Print Reception Poster** for an A4/A5 branded desk standee. Scanning opens `/?mode=chat&source=qr` straight into the hospital chat and tags `source: "qr_checkin"`.
-- **Automated 1-Week Post-Visit Follow-Up Email:** Every visit auto-schedules a 7-day check-in email letting the patient know their doctor wants to see their condition, with a 1-click rebooking link (`/?mode=chat&followup=DEN-XXXX`). Dispatches automatically via Zapier (`appointment.followup_due`) and/or direct SMTP (`SMTP_HOST/USER/PASS`), plus a **Send 1-Week Follow-Up Now** button for staff.
+## What's Included in Cycle 3
+- **Multi-Tenant Hospital URLs (`/c/<slug>`):** Every client hospital gets its own isolated booking page (`https://yourapp.com/c/pearl-dental`), QR code (`.../c/pearl-dental/?mode=chat&source=qr`), 1-week follow-up links, Staff PIN, doctors, treatment catalog/prices, and Zapier Catch Hook.
+- **Private Super-Admin Dashboard (`/superadmin`):** Protected by `SUPER_ADMIN_KEY` — onboard new dental hospitals in 30 seconds, view bookings/QR/follow-up stats, copy 1-line website `<iframe>` embed codes (`/?embed=1`), and **Pause / Activate** any hospital for monthly subscription billing.
+- **Customizable Doctors & Treatment Prices per Hospital:** Staff (or Super-Admin) can add/edit/remove doctors, specialties, treatments, durations, and prices in any currency (`PKR`, `$`, `AED`, `£`, `€`).
+- **PostgreSQL + JSON Dual Storage (`db.js`):** Add a free **Supabase / Neon / Render PostgreSQL** `DATABASE_URL` env var for permanent persistence across restarts (falls back cleanly to `DATA_DIR` JSON files when unset).
+- **All Cycle 1 & 2 Features Preserved:** Conversational AI chat (`gemini-2.5-flash` / `gpt-4o-mini` + built-in fallback), emergency toothache triage + ER red-flag warning, printable branded QR reception standees, automated 1-week post-visit doctor follow-up emails (Zapier + optional direct SMTP), and strict patient PII isolation.
 
 ## Render / Railway Environment Variables
-- `ADMIN_PIN` — Staff PIN (e.g., `4829`)
-- `ZAPIER_WEBHOOK_URL` — Zapier Catch Hook URL
-- `PUBLIC_BASE_URL` — *(Recommended)* Your live Render URL (e.g., `https://dental-booking-agent.onrender.com`) so QR codes and 1-week follow-up email links always use your exact public domain
-- `GEMINI_API_KEY` or `OPENAI_API_KEY` — *(Optional)* Enables full LLM chat (English + Roman Urdu/Urdu)
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` — *(Optional)* Sends 1-week follow-up emails directly from the server in addition to Zapier
-
-## Zapier Setup for 1-Week Follow-Up Emails
-In your Zap (triggered by the same **Catch Hook** URL):
-- **Path 1 (`event` = `appointment.created`):** Create Google Calendar event (`calendar_summary`, `start_iso`, `end_iso`, `patient_email`, `calendar_description`).
-- **Path 2 (`event` = `appointment.followup_due`):** **Gmail → Send Email**:
-  - **To:** `patient_email`
-  - **Subject:** `followup_email_subject`
-  - **Body (Plain or HTML):** `followup_email_body` (or `followup_email_html`)
-- **Path 3 (`urgency` = `emergency`):** Instant Slack/WhatsApp/SMS alert to reception.
+| Variable | Required? | Purpose |
+|---|---|---|
+| `SUPER_ADMIN_KEY` | **Recommended** | Your private password for `/superadmin` (defaults to `super1234` if unset) |
+| `DATABASE_URL` | **Recommended** | PostgreSQL URL (Supabase / Neon / Render Postgres) so data persists forever |
+| `PUBLIC_BASE_URL` | Recommended | Your live domain (e.g., `https://dental-booking-agent.onrender.com`) for QR & email links |
+| `ADMIN_PIN` | Recommended | Default Staff PIN for the primary hospital (`/`) |
+| `ZAPIER_WEBHOOK_URL` | Optional | Master Zapier Catch Hook fallback (every payload includes `clinic_slug` for routing) |
+| `GEMINI_API_KEY` or `OPENAI_API_KEY` | Optional | Enables full multi-language LLM chat (`gemini-2.5-flash` / `gpt-4o-mini`) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Optional | Direct SMTP delivery for 1-week post-visit follow-up emails |

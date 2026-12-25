@@ -1,6 +1,7 @@
 .env
 node_modules/
 data/
+tenants.json
 bookings.json
 webhook-logs.json
 clinic-config.json

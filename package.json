@@ -1,13 +1,14 @@
 {
   "name": "dental-zapier-booking-agent",
-  "version": "2.0.0",
-  "description": "Branded Dental Hospital AI Booking Agent with QR Check-In, 1-Week Follow-Up Emails, and Zapier Webhooks",
+  "version": "3.0.0",
+  "description": "Multi-Tenant Dental Hospital AI Booking SaaS with Super-Admin Dashboard, Custom Doctors/Services, QR Standees, 1-Week Follow-Up Emails, PostgreSQL, and Zapier Webhooks",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
     "nodemailer": "^6.9.16",
+    "pg": "^8.13.1",
     "qrcode": "^1.5.4"
   },
   "engines": {

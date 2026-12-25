@@ -7,6 +7,10 @@ services:
     startCommand: node server.js
     healthCheckPath: /api/health
     envVars:
+      - key: SUPER_ADMIN_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
       - key: ZAPIER_WEBHOOK_URL
         sync: false
       - key: ADMIN_PIN
